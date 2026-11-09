@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:17
+    container_name: eprocurement-postgres
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5434}:5432"
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-eprocurement}
+      POSTGRES_USER: ${POSTGRES_USER:-eprocurement}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eprocurement_dev_password}
+    volumes:
+      - eprocurement_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eprocurement} -d ${POSTGRES_DB:-eprocurement}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  eprocurement_pgdata:

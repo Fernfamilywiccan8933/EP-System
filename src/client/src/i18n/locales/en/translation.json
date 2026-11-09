@@ -1,0 +1,12 @@
+{
+  "app": {
+    "title": "E-Procurement System",
+    "description": "Government electronic procurement and tender management platform. Multi-entity support, bilingual operations, and secure procurement workflows.",
+    "foundationNotice": "Foundation environment — Phase 0. Authentication and procurement features are not yet available."
+  },
+  "language": {
+    "label": "Language",
+    "english": "English",
+    "arabic": "Arabic"
+  }
+}
