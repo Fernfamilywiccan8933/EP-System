@@ -60,10 +60,17 @@ Do **not** use `docker compose down -v` unless you intend to delete the database
 
 ```bash
 dotnet restore src/server/EProcurement.sln
-dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj
+dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj --launch-profile http
 ```
 
-Health check: `GET http://localhost:5000/health` or `https://localhost:5001/health` (Kestrel default ports) — expect `{ "status": "healthy" }`.
+Use `--launch-profile https` for HTTPS and HTTP together (see `Properties/launchSettings.json`).
+
+Health check (Development launch profiles):
+
+- HTTP (`http` profile): `GET http://localhost:5263/health`
+- HTTPS (`https` profile): `GET https://localhost:7097/health` (HTTP on the same profile: `http://localhost:5263/health`)
+
+Expect `{ "status": "healthy" }`.
 
 ## Frontend
 

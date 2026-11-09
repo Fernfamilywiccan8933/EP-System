@@ -37,6 +37,10 @@ jobs:
         working-directory: src/client
         run: npm run typecheck
 
+      - name: Frontend lint
+        working-directory: src/client
+        run: npm run lint
+
       - name: Frontend tests
         working-directory: src/client
         run: npm test
