@@ -8,9 +8,12 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-eprocurement}
       POSTGRES_USER: ${POSTGRES_USER:-eprocurement}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eprocurement_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_bootstrap}
+      POSTGRES_MIGRATE_PASSWORD: ${POSTGRES_MIGRATE_PASSWORD:-change_me_migrate}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:-change_me_app}
     volumes:
       - eprocurement_pgdata:/var/lib/postgresql/data
+      - ./scripts/database/docker-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-eprocurement} -d ${POSTGRES_DB:-eprocurement}"]
       interval: 10s

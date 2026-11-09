@@ -2,7 +2,7 @@
 
 Government electronic procurement and tender management platform (greenfield). See [PROJECT_PLAN.md](./PROJECT_PLAN.md) for the full architecture and phased roadmap.
 
-**Current status:** **Phase 0 only** — repository skeleton, health API, bilingual React shell, PostgreSQL via Docker Compose, ADRs, and CI. No authentication, tenancy, database, tenders, bids, scoring, or AI.
+**Current status:** **Phase 1.1 (database connectivity)** — EF Core + Npgsql shell, PostgreSQL migrate/runtime roles, Docker Compose PostgreSQL. No authentication, business tables, RLS, tenders, bids, scoring, or AI yet.
 
 ## Technology stack (approved)
 
@@ -10,7 +10,7 @@ Government electronic procurement and tender management platform (greenfield). S
 |-------|------------|
 | Frontend | React, TypeScript, Vite, i18next |
 | Backend | ASP.NET Core Web API (.NET 10), Clean Architecture layers |
-| Database | PostgreSQL (Docker for local dev; not connected in Phase 0) |
+| Database | PostgreSQL 17 (Docker for local dev; EF Core connectivity in Phase 1.1) |
 | AI (later) | FastAPI advisory service (placeholder folder only) |
 
 ## Repository structure
@@ -55,6 +55,18 @@ docker compose stop postgres
 ```
 
 Do **not** use `docker compose down -v` unless you intend to delete the database volume.
+
+### Database roles and EF Core (Phase 1.1)
+
+See **[docs/database.md](docs/database.md)** for `eprocurement_migrate` / `eprocurement_app`, provisioning, connection strings, and migrations.
+
+After copying `.env` and starting Postgres:
+
+```powershell
+.\scripts\database\provision-roles.ps1
+```
+
+Set `ConnectionStrings__App` and `ConnectionStrings__Migrate` (see `docs/database.md`) when running the API or applying migrations.
 
 ## Backend API
 
@@ -111,6 +123,6 @@ GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) b
 - [ADR-001 — Tenant isolation](docs/adr/ADR-001-tenant-isolation.md)
 - [ADR-002 — Bilingual architecture](docs/adr/ADR-002-bilingual-architecture.md)
 
-## Next phase
+## Next sub-phase
 
-Phase 1 (identity, tenancy, RBAC, RLS) starts only after explicit approval of Phase 0.
+Phase 1.2 (audit foundation) starts only after explicit approval of Phase 1.1.
