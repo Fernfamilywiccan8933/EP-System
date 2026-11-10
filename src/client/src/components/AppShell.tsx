@@ -1,0 +1,107 @@
+import { useTranslation } from 'react-i18next'
+import { NavLink, Outlet } from 'react-router-dom'
+import { canAccessPlatformEntities, Permissions } from '../api/permissions'
+import { useAuth } from '../auth/AuthContext'
+import { ContextBadge } from './ContextBadge'
+import { LanguageSwitcher } from './LanguageSwitcher'
+import { UserMenu } from './UserMenu'
+
+function navClassName({ isActive }: { isActive: boolean }): string {
+  return `shell-nav__link${isActive ? ' shell-nav__link--active' : ''}`
+}
+
+export function AppShell() {
+  const { t } = useTranslation()
+  const { capabilities, hasPermission, needsContextSelection } = useAuth()
+
+  const permissions = capabilities?.permissions ?? []
+  const showPlatformEntities = canAccessPlatformEntities(permissions)
+  const showGrants = hasPermission(Permissions.platformCrossEntityGrantManage)
+  const showEntityAdmin =
+    hasPermission(Permissions.entityUsersManage) &&
+    Boolean(capabilities?.activeGovernmentEntityId)
+  const showSupplierAdmin =
+    hasPermission(Permissions.supplierUsersManage) &&
+    Boolean(capabilities?.supplierOrganizationId)
+  const showPlatformAudit = hasPermission(Permissions.platformAuditRead)
+
+  return (
+    <div className="shell">
+      <header className="shell__header">
+        <div className="shell__brand">
+          <NavLink to="/" className="shell__title-link">
+            {t('app.title')}
+          </NavLink>
+          <ContextBadge />
+        </div>
+        <div className="shell__toolbar">
+          <LanguageSwitcher />
+          <UserMenu />
+        </div>
+      </header>
+
+      {needsContextSelection ? (
+        <p className="shell__notice" role="status">
+          {t('context.promptBanner')}{' '}
+          <NavLink to="/context">{t('context.openPicker')}</NavLink>
+        </p>
+      ) : null}
+
+      <div className="shell__body">
+        <nav className="shell-nav" aria-label={t('nav.primary')}>
+          <ul className="shell-nav__list">
+            <li>
+              <NavLink to="/" className={navClassName} end>
+                {t('nav.home')}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink to="/context" className={navClassName}>
+                {t('nav.context')}
+              </NavLink>
+            </li>
+            {showPlatformEntities ? (
+              <li>
+                <NavLink to="/platform/entities" className={navClassName}>
+                  {t('nav.platformEntities')}
+                </NavLink>
+              </li>
+            ) : null}
+            {showGrants ? (
+              <li>
+                <NavLink to="/platform/grants" className={navClassName}>
+                  {t('nav.crossEntityGrants')}
+                </NavLink>
+              </li>
+            ) : null}
+            {showEntityAdmin ? (
+              <li>
+                <NavLink to="/entity/memberships" className={navClassName}>
+                  {t('nav.entityMemberships')}
+                </NavLink>
+              </li>
+            ) : null}
+            {showSupplierAdmin ? (
+              <li>
+                <NavLink to="/supplier/memberships" className={navClassName}>
+                  {t('nav.supplierMemberships')}
+                </NavLink>
+              </li>
+            ) : null}
+            {showPlatformAudit ? (
+              <li>
+                <NavLink to="/platform/audit" className={navClassName}>
+                  {t('nav.platformAudit')}
+                </NavLink>
+              </li>
+            ) : null}
+          </ul>
+        </nav>
+
+        <main className="shell__main">
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}

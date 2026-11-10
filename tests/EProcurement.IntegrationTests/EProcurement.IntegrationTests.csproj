@@ -26,6 +26,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\server\EProcurement.Api\EProcurement.Api.csproj" />
     <ProjectReference Include="..\..\src\server\EProcurement.Infrastructure\EProcurement.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\server\EProcurement.Application\EProcurement.Application.csproj" />
   </ItemGroup>
 
 </Project>

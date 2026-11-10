@@ -1,6 +1,6 @@
-# Database setup (Phase 1.1)
+# Database setup (Phase 1)
 
-PostgreSQL runs locally via Docker Compose. The API uses **two application database roles** plus the Docker bootstrap user (development only).
+PostgreSQL runs locally via Docker Compose. The API uses **two application database roles** plus the Docker bootstrap user (development only). Phase 1 migrations include identity, RBAC, tenancy, RLS, memberships, cross-entity grants, refresh tokens, and the `BackgroundJobs` table (no worker yet).
 
 ## Roles
 
@@ -8,7 +8,7 @@ PostgreSQL runs locally via Docker Compose. The API uses **two application datab
 |------|---------|----------------------|
 | `POSTGRES_USER` (default `eprocurement`) | Bootstrap owner for Docker; provisions roles; **not** used by the API at runtime | Superuser in local Docker image only |
 | `eprocurement_migrate` | EF Core migrations (`dotnet ef database update`) | `CONNECT` on database; `USAGE`, `CREATE` on `public`; no `BYPASSRLS` |
-| `eprocurement_app` | ASP.NET Core runtime (`ConnectionStrings:App`) | `CONNECT` on database; `USAGE` on `public` only; **no table grants** (Phase 1.8) |
+| `eprocurement_app` | ASP.NET Core runtime (`ConnectionStrings:App`) | `CONNECT` on database; `USAGE` on `public`; **runtime table grants** with row-level security (Phase 1.8+) |
 
 `eprocurement_app` and `eprocurement_migrate` are **`NOINHERIT`** and are not members of each other.
 
@@ -72,7 +72,11 @@ $env:ConnectionStrings__Migrate = "Host=127.0.0.1;Port=5434;Database=eprocuremen
 dotnet ef database update --project src/server/EProcurement.Infrastructure/EProcurement.Infrastructure.csproj --startup-project src/server/EProcurement.Api/EProcurement.Api.csproj
 ```
 
-Phase 1.1 includes an empty schema shell migration (`__EFMigrationsHistory` only).
+Phase 1.1 started with an empty schema shell; later migrations add the full Phase 1 model. List applied migrations:
+
+```powershell
+dotnet ef migrations list --project src/server/EProcurement.Infrastructure/EProcurement.Infrastructure.csproj --startup-project src/server/EProcurement.Api/EProcurement.Api.csproj
+```
 
 ## Verify roles (manual)
 
@@ -89,6 +93,25 @@ FROM information_schema.table_privileges
 WHERE grantee = 'eprocurement_app';
 ```
 
-Expect **no rows** in Phase 1.1.
+After RLS and runtime grants migrations, `eprocurement_app` has scoped DML on tenant tables. Integration tests (Testcontainers) assert role behavior automatically when Docker is available.
 
-Integration tests (Testcontainers) assert role behavior automatically when Docker is available.
+## API and seed (with database)
+
+The API reads **`ConnectionStrings:App`** (not raw `POSTGRES_*` variables). For local JWT stability set **`Auth:SigningKey`** (at least 32 bytes).
+
+Optional development bootstrap (requires migrations applied and `ConnectionStrings:App` set):
+
+| Setting | Purpose |
+|---------|---------|
+| `Seed:PlatformAdminEmail` | Email for auto-created platform administrator |
+| `Seed:PlatformAdminPassword` | Password for that user |
+
+When both are set, `DevelopmentUserSeeder` creates the user and assigns `PlatformAdministrator` if missing.
+
+## Run stack locally
+
+1. `docker compose up -d postgres` and `.\scripts\database\provision-roles.ps1`
+2. Set `ConnectionStrings__App`, `ConnectionStrings__Migrate`, and optionally `Auth__SigningKey` / `Seed:*` (see [README.md](../README.md))
+3. `dotnet ef database update` (migrate role)
+4. `dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj --launch-profile http`
+5. `cd src/client && npm ci && npm run dev` (proxies `/api` to port 5263)

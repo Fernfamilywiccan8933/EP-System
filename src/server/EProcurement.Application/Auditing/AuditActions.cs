@@ -1,0 +1,78 @@
+namespace EProcurement.Application.Auditing;
+
+/// <summary>
+/// Stable audit action codes. The Phase 1.8 RLS INSERT policy allowlists must contain every value.
+/// </summary>
+public static class AuditActions
+{
+    public static class Auth
+    {
+        public const string LoginSuccess = "auth.login.success";
+        public const string LoginFailure = "auth.login.failure";
+        public const string RefreshSuccess = "auth.refresh.success";
+        public const string RefreshFailure = "auth.refresh.failure";
+        public const string Logout = "auth.logout";
+        public const string TokenReuseDetected = "auth.token_reuse_detected";
+    }
+
+    public static class Entity
+    {
+        public const string MembershipCreated = "entity.membership.created";
+        public const string MembershipDeleted = "entity.membership.deleted";
+        public const string MembershipRolesUpdated = "entity.membership.roles_updated";
+        public const string MembershipReactivated = "entity.membership.reactivated";
+        public const string SettingsUpdated = "entity.settings.updated";
+        public const string UserRevoked = "entity.user.revoked";
+    }
+
+    public static class Platform
+    {
+        public const string EntityCreated = "platform.entity.created";
+        public const string EntitySuspended = "platform.entity.suspended";
+        public const string EntityUpdated = "platform.entity.updated";
+        public const string CrossEntityGrantCreated = "platform.cross_entity_grant.created";
+        public const string CrossEntityGrantRevoked = "platform.cross_entity_grant.revoked";
+    }
+
+    public static class Supplier
+    {
+        public const string MembershipCreated = "supplier.membership.created";
+    }
+
+    public static IReadOnlyList<string> Authentication { get; } =
+    [
+        Auth.LoginSuccess,
+        Auth.LoginFailure,
+        Auth.RefreshSuccess,
+        Auth.RefreshFailure,
+        Auth.Logout,
+        Auth.TokenReuseDetected,
+    ];
+
+    public static IReadOnlyList<string> EntityMutations { get; } =
+    [
+        Entity.MembershipCreated,
+        Entity.MembershipDeleted,
+        Entity.MembershipRolesUpdated,
+        Entity.MembershipReactivated,
+        Entity.SettingsUpdated,
+        Entity.UserRevoked,
+    ];
+
+    public static IReadOnlyList<string> PlatformMutations { get; } =
+    [
+        Platform.EntityCreated,
+        Platform.EntitySuspended,
+        Platform.EntityUpdated,
+        Platform.CrossEntityGrantCreated,
+        Platform.CrossEntityGrantRevoked,
+    ];
+
+    public static IReadOnlyList<string> SupplierMutations { get; } =
+    [
+        Supplier.MembershipCreated,
+    ];
+
+    public static IReadOnlyList<string> All { get; } =
+        Authentication.Concat(EntityMutations).Concat(PlatformMutations).Concat(SupplierMutations).ToArray();
+}

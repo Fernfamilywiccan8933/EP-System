@@ -2,11 +2,143 @@
   "app": {
     "title": "نظام المشتريات الإلكترونية",
     "description": "منصة حكومية للمشتريات الإلكترونية وإدارة المناقصات، مع دعم جهات متعددة وعمليات ثنائية اللغة وسير عمل آمن للمشتريات.",
-    "foundationNotice": "بيئة تأسيسية — المرحلة 0. المصادقة ووظائف المشتريات غير متاحة بعد."
+    "phaseNotice": "المرحلة 1 — المصادقة وتبديل السياق والإدارة. المناقصات وتسجيل الموردين غير متاحين بعد."
   },
   "language": {
     "label": "اللغة",
     "english": "English",
     "arabic": "العربية"
+  },
+  "common": {
+    "loading": "جاري التحميل…",
+    "actions": "إجراءات",
+    "forbiddenTitle": "تم رفض الوصول",
+    "forbiddenBody": "ليس لديك صلاحية لعرض هذه الصفحة."
+  },
+  "auth": {
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "signIn": "تسجيل الدخول",
+    "signingIn": "جاري تسجيل الدخول…",
+    "signInSubtitle": "استخدم بيانات اعتماد حسابك الحكومي.",
+    "logout": "تسجيل الخروج",
+    "loginFailed": "فشل تسجيل الدخول. تحقق من البيانات وحاول مرة أخرى."
+  },
+  "nav": {
+    "primary": "التنقل الرئيسي",
+    "home": "الرئيسية",
+    "context": "السياق",
+    "platformEntities": "الجهات الحكومية",
+    "crossEntityGrants": "تفويضات بين الجهات",
+    "entityMemberships": "مستخدمو الجهة",
+    "supplierMemberships": "مستخدمو المورد",
+    "platformAudit": "سجل تدقيق المنصة"
+  },
+  "home": {
+    "welcome": "مرحباً",
+    "signedInAs": "تم تسجيل الدخول باسم {{email}}."
+  },
+  "context": {
+    "title": "اختر سياق العمل",
+    "description": "اختر جهة حكومية أو منظمة موردين لهذه الجلسة.",
+    "entitiesHeading": "الجهات الحكومية",
+    "suppliersHeading": "منظمات الموردين",
+    "selectEntity": "استخدم هذه الجهة",
+    "selectSupplier": "استخدم هذا المورد",
+    "switchFailed": "تعذر تبديل السياق.",
+    "noMemberships": "لا توجد عضويات جهة أو مورد للاختيار.",
+    "alreadyActive": "يوجد سياق نشط. يمكنك التبديل إلى عضوية أخرى أدناه.",
+    "noneSelected": "لم يُحدد سياق",
+    "platformOnly": "نطاق المنصة",
+    "badgeEntity": "الجهة الحكومية النشطة",
+    "badgeSupplier": "منظمة المورد النشطة",
+    "activeEntity": "الجهة: {{name}}",
+    "activeSupplier": "المورد: {{name}}",
+    "promptBanner": "حدد سياق عمل لاستخدام ميزات نطاق الجهة.",
+    "openPicker": "فتح محدد السياق"
+  },
+  "platform": {
+    "entities": {
+      "title": "الجهات الحكومية",
+      "description": "تسجيل وإدارة الجهات الحكومية المشترية على المنصة.",
+      "createHeading": "إنشاء جهة",
+      "code": "الرمز",
+      "nameEn": "الاسم (إنجليزي)",
+      "nameAr": "الاسم (عربي)",
+      "name": "الاسم",
+      "status": "الحالة",
+      "createAction": "إنشاء جهة",
+      "suspendAction": "تعليق",
+      "alreadySuspended": "معلّقة",
+      "empty": "لا توجد جهات.",
+      "loadFailed": "تعذر تحميل الجهات.",
+      "createFailed": "تعذر إنشاء الجهة.",
+      "suspendFailed": "تعذر تعليق الجهة."
+    },
+    "grants": {
+      "title": "تفويضات بين الجهات",
+      "description": "تفويض مشاركة البيانات بين الجهات بضوابط محددة.",
+      "createHeading": "إنشاء تفويض",
+      "sourceEntity": "الجهة المصدر",
+      "targetEntity": "الجهة المستهدفة",
+      "scope": "النطاق",
+      "selectPlaceholder": "اختر…",
+      "scopeNote": "التفويضات تستخدم النطاق \"{{scope}}\".",
+      "createAction": "إنشاء تفويض",
+      "revokeAction": "إلغاء",
+      "empty": "لا توجد تفويضات.",
+      "loadFailed": "تعذر تحميل التفويضات.",
+      "createFailed": "تعذر إنشاء التفويض.",
+      "revokeFailed": "تعذر إلغاء التفويض."
+    },
+    "audit": {
+      "title": "سجل تدقيق المنصة",
+      "loading": "جارٍ تحميل سجلات التدقيق…",
+      "loadFailed": "تعذر تحميل سجلات التدقيق.",
+      "occurredAt": "الوقت (UTC)",
+      "action": "الإجراء",
+      "resource": "المورد"
+    }
+  },
+  "entity": {
+    "memberships": {
+      "title": "مستخدمو الجهة",
+      "description": "إدارة العضويات والأدوار للجهة الحكومية النشطة.",
+      "addHeading": "إضافة مستخدم بالبريد",
+      "email": "البريد الإلكتروني",
+      "status": "الحالة",
+      "roles": "الأدوار",
+      "addAction": "إضافة عضوية",
+      "revokeAction": "إلغاء",
+      "empty": "لا توجد عضويات.",
+      "requiresContext": "حدد سياق جهة حكومية قبل إدارة المستخدمين.",
+      "loadFailed": "تعذر تحميل العضويات.",
+      "createFailed": "تعذر إضافة العضوية.",
+      "revokeFailed": "تعذر إلغاء العضوية.",
+      "rolesFailed": "تعذر تحديث الأدوار."
+    }
+  },
+  "supplier": {
+    "memberships": {
+      "title": "مستخدمو المورد",
+      "email": "البريد الإلكتروني",
+      "roles": "الأدوار",
+      "add": "إضافة عضو",
+      "loading": "جارٍ تحميل العضويات…",
+      "tableEmail": "البريد",
+      "tableRoles": "الأدوار",
+      "tableStatus": "الحالة",
+      "requiresContext": "حدد سياق منظمة موردين قبل إدارة المستخدمين.",
+      "loadFailed": "تعذر تحميل العضويات.",
+      "createFailed": "تعذر إضافة العضوية."
+    }
+  },
+  "roles": {
+    "EntityAdministrator": "مسؤول الجهة",
+    "ProcurementOfficer": "مسؤول المشتريات",
+    "TenderCreator": "منشئ المناقصات",
+    "BidOpeningOfficer": "مسؤول فتح العروض",
+    "FinancialReviewer": "مراجع مالي",
+    "AwardApprover": "معتمد الترسية"
   }
 }

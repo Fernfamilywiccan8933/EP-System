@@ -1,10 +1,87 @@
+using EProcurement.Application.Tenancy;
+using EProcurement.Domain.Auditing;
+using EProcurement.Domain.Grants;
+using EProcurement.Domain.Jobs;
+using EProcurement.Domain.Membership;
+using EProcurement.Domain.Rbac;
+using EProcurement.Domain.Suppliers;
+using EProcurement.Domain.Tenancy;
+using EProcurement.Infrastructure.Identity;
+using EProcurement.Infrastructure.Persistence.Configurations;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace EProcurement.Infrastructure.Data;
 
-/// <summary>
-/// EF Core context shell for Phase 1.1 connectivity. Application entities are added in later sub-phases.
-/// </summary>
-public sealed class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options) : DbContext(options)
+public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>
 {
+    private readonly ITenantContext? _tenantContext;
+
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options)
+        : this(options, null)
+    {
+    }
+
+    public ApplicationDbContext(DbContextOptions<ApplicationDbContext> options, ITenantContext? tenantContext)
+        : base(options)
+    {
+        _tenantContext = tenantContext;
+    }
+
+    public Guid? CurrentGovernmentEntityId => _tenantContext?.GovernmentEntityId;
+
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+
+    public DbSet<GovernmentEntity> GovernmentEntities => Set<GovernmentEntity>();
+
+    public DbSet<Supplier> Suppliers => Set<Supplier>();
+
+    public DbSet<PermissionDefinition> PermissionDefinitions => Set<PermissionDefinition>();
+
+    public DbSet<RoleDefinition> RoleDefinitions => Set<RoleDefinition>();
+
+    public DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+
+    public DbSet<EntityMembership> EntityMemberships => Set<EntityMembership>();
+
+    public DbSet<EntityMembershipRole> EntityMembershipRoles => Set<EntityMembershipRole>();
+
+    public DbSet<SupplierMembership> SupplierMemberships => Set<SupplierMembership>();
+
+    public DbSet<SupplierMembershipRole> SupplierMembershipRoles => Set<SupplierMembershipRole>();
+
+    public DbSet<PlatformUserRole> PlatformUserRoles => Set<PlatformUserRole>();
+
+    public DbSet<CrossEntityGrant> CrossEntityGrants => Set<CrossEntityGrant>();
+
+    public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyConfiguration(new AuditLogConfiguration());
+        modelBuilder.ApplyConfiguration(new RefreshTokenConfiguration());
+        modelBuilder.ApplyConfiguration(new GovernmentEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new SupplierConfiguration());
+        modelBuilder.ApplyConfiguration(new PermissionDefinitionConfiguration());
+        modelBuilder.ApplyConfiguration(new RoleDefinitionConfiguration());
+        modelBuilder.ApplyConfiguration(new RolePermissionConfiguration());
+        modelBuilder.ApplyConfiguration(new EntityMembershipConfiguration());
+        modelBuilder.ApplyConfiguration(new EntityMembershipRoleConfiguration());
+        modelBuilder.ApplyConfiguration(new SupplierMembershipConfiguration());
+        modelBuilder.ApplyConfiguration(new SupplierMembershipRoleConfiguration());
+        modelBuilder.ApplyConfiguration(new PlatformUserRoleConfiguration());
+        modelBuilder.ApplyConfiguration(new CrossEntityGrantConfiguration());
+        modelBuilder.ApplyConfiguration(new BackgroundJobConfiguration());
+
+        modelBuilder.Entity<EntityMembership>().HasQueryFilter(
+            membership => CurrentGovernmentEntityId != null && membership.GovernmentEntityId == CurrentGovernmentEntityId);
+        modelBuilder.Entity<EntityMembershipRole>().HasQueryFilter(
+            assignment => CurrentGovernmentEntityId != null && assignment.GovernmentEntityId == CurrentGovernmentEntityId);
+        modelBuilder.Entity<BackgroundJob>().HasQueryFilter(
+            job => CurrentGovernmentEntityId != null && job.GovernmentEntityId == CurrentGovernmentEntityId);
+    }
 }

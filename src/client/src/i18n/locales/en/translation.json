@@ -2,11 +2,143 @@
   "app": {
     "title": "E-Procurement System",
     "description": "Government electronic procurement and tender management platform. Multi-entity support, bilingual operations, and secure procurement workflows.",
-    "foundationNotice": "Foundation environment — Phase 0. Authentication and procurement features are not yet available."
+    "phaseNotice": "Phase 1 — Authentication, context switching, and administration. Tenders and supplier registration are not available yet."
   },
   "language": {
     "label": "Language",
     "english": "English",
     "arabic": "Arabic"
+  },
+  "common": {
+    "loading": "Loading…",
+    "actions": "Actions",
+    "forbiddenTitle": "Access denied",
+    "forbiddenBody": "You do not have permission to view this page."
+  },
+  "auth": {
+    "email": "Email",
+    "password": "Password",
+    "signIn": "Sign in",
+    "signingIn": "Signing in…",
+    "signInSubtitle": "Use your government account credentials.",
+    "logout": "Sign out",
+    "loginFailed": "Sign-in failed. Check your credentials and try again."
+  },
+  "nav": {
+    "primary": "Main navigation",
+    "home": "Home",
+    "context": "Context",
+    "platformEntities": "Government entities",
+    "crossEntityGrants": "Cross-entity grants",
+    "entityMemberships": "Entity users",
+    "supplierMemberships": "Supplier users",
+    "platformAudit": "Platform audit"
+  },
+  "home": {
+    "welcome": "Welcome",
+    "signedInAs": "Signed in as {{email}}."
+  },
+  "context": {
+    "title": "Select working context",
+    "description": "Choose a government entity or supplier organization for this session.",
+    "entitiesHeading": "Government entities",
+    "suppliersHeading": "Supplier organizations",
+    "selectEntity": "Use this entity",
+    "selectSupplier": "Use this supplier",
+    "switchFailed": "Could not switch context.",
+    "noMemberships": "You have no entity or supplier memberships to select.",
+    "alreadyActive": "A context is already active. You may switch to another membership below.",
+    "noneSelected": "No context selected",
+    "platformOnly": "Platform scope",
+    "badgeEntity": "Active government entity",
+    "badgeSupplier": "Active supplier organization",
+    "activeEntity": "Entity: {{name}}",
+    "activeSupplier": "Supplier: {{name}}",
+    "promptBanner": "Select a working context to use entity-scoped features.",
+    "openPicker": "Open context picker"
+  },
+  "platform": {
+    "entities": {
+      "title": "Government entities",
+      "description": "Register and manage procuring government entities on the platform.",
+      "createHeading": "Create entity",
+      "code": "Code",
+      "nameEn": "Name (English)",
+      "nameAr": "Name (Arabic)",
+      "name": "Name",
+      "status": "Status",
+      "createAction": "Create entity",
+      "suspendAction": "Suspend",
+      "alreadySuspended": "Suspended",
+      "empty": "No entities found.",
+      "loadFailed": "Could not load entities.",
+      "createFailed": "Could not create entity.",
+      "suspendFailed": "Could not suspend entity."
+    },
+    "grants": {
+      "title": "Cross-entity grants",
+      "description": "Authorize controlled cross-entity data sharing.",
+      "createHeading": "Create grant",
+      "sourceEntity": "Source entity",
+      "targetEntity": "Target entity",
+      "scope": "Scope",
+      "selectPlaceholder": "Select…",
+      "scopeNote": "Grants use scope \"{{scope}}\".",
+      "createAction": "Create grant",
+      "revokeAction": "Revoke",
+      "empty": "No grants found.",
+      "loadFailed": "Could not load grants.",
+      "createFailed": "Could not create grant.",
+      "revokeFailed": "Could not revoke grant."
+    },
+    "audit": {
+      "title": "Platform audit log",
+      "loading": "Loading audit records…",
+      "loadFailed": "Could not load audit records.",
+      "occurredAt": "Occurred (UTC)",
+      "action": "Action",
+      "resource": "Resource"
+    }
+  },
+  "entity": {
+    "memberships": {
+      "title": "Entity users",
+      "description": "Manage memberships and roles for the active government entity.",
+      "addHeading": "Add user by email",
+      "email": "Email",
+      "status": "Status",
+      "roles": "Roles",
+      "addAction": "Add membership",
+      "revokeAction": "Revoke",
+      "empty": "No memberships found.",
+      "requiresContext": "Select a government entity context before managing users.",
+      "loadFailed": "Could not load memberships.",
+      "createFailed": "Could not add membership.",
+      "revokeFailed": "Could not revoke membership.",
+      "rolesFailed": "Could not update roles."
+    }
+  },
+  "supplier": {
+    "memberships": {
+      "title": "Supplier users",
+      "email": "Email",
+      "roles": "Roles",
+      "add": "Add member",
+      "loading": "Loading memberships…",
+      "tableEmail": "Email",
+      "tableRoles": "Roles",
+      "tableStatus": "Status",
+      "requiresContext": "Select a supplier organization context before managing users.",
+      "loadFailed": "Could not load memberships.",
+      "createFailed": "Could not add membership."
+    }
+  },
+  "roles": {
+    "EntityAdministrator": "Entity administrator",
+    "ProcurementOfficer": "Procurement officer",
+    "TenderCreator": "Tender creator",
+    "BidOpeningOfficer": "Bid opening officer",
+    "FinancialReviewer": "Financial reviewer",
+    "AwardApprover": "Award approver"
   }
 }

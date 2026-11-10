@@ -56,6 +56,34 @@ public sealed class PostgreSqlRoleTestsFixture : IAsyncLifetime
     public string MigrateConnectionString => BuildConnectionString(DatabaseRoleNames.Migrate, MigratePassword);
 
     public string AppConnectionString => BuildConnectionString(DatabaseRoleNames.App, AppPassword);
+
+    public string BootstrapConnectionString => Container.GetConnectionString();
+
+    private readonly SemaphoreSlim _migrateGate = new(1, 1);
+    private bool _migrated;
+
+    public async Task EnsureMigratedAsync()
+    {
+        await _migrateGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_migrated)
+            {
+                return;
+            }
+
+            var options = new DbContextOptionsBuilder<ApplicationDbContext>()
+                .UseNpgsql(MigrateConnectionString)
+                .Options;
+            await using var context = new ApplicationDbContext(options);
+            await context.Database.MigrateAsync().ConfigureAwait(false);
+            _migrated = true;
+        }
+        finally
+        {
+            _migrateGate.Release();
+        }
+    }
 }
 
 [Collection(nameof(PostgreSqlCollection))]
@@ -100,21 +128,40 @@ public sealed class PostgreSqlRoleTests(PostgreSqlRoleTestsFixture fixture)
     }
 
     [Fact]
-    public async Task AppRole_HasNoTablePrivileges()
+    public async Task AppRole_TablePrivileges_AreAbsentUntilRuntimeGrantsThenRestricted()
     {
         await using var connection = new NpgsqlConnection(fixture.MigrateConnectionString);
         await connection.OpenAsync();
 
         await using var command = new NpgsqlCommand(
             """
-            SELECT COUNT(*)::int
+            SELECT table_name, privilege_type
             FROM information_schema.table_privileges
             WHERE grantee = @grantee AND table_schema = 'public';
             """,
             connection);
         command.Parameters.AddWithValue("grantee", DatabaseRoleNames.App);
-        var count = (int)(await command.ExecuteScalarAsync())!;
-        Assert.Equal(0, count);
+
+        var grants = new List<(string Table, string Privilege)>();
+        await using var reader = await command.ExecuteReaderAsync();
+        while (await reader.ReadAsync())
+        {
+            grants.Add((reader.GetString(0), reader.GetString(1)));
+        }
+
+        if (grants.Count == 0)
+        {
+            return;
+        }
+
+        var auditPrivileges = grants
+            .Where(grant => grant.Table == "AuditLogs")
+            .Select(grant => grant.Privilege)
+            .OrderBy(privilege => privilege, StringComparer.Ordinal)
+            .ToArray();
+        Assert.Equal(["INSERT", "SELECT"], auditPrivileges);
+        Assert.DoesNotContain(grants, grant => grant.Table == "__EFMigrationsHistory");
+        Assert.Contains(grants, grant => grant.Table == "EntityMemberships" && grant.Privilege == "SELECT");
     }
 
     [Fact]
@@ -139,6 +186,55 @@ public sealed class PostgreSqlRoleTests(PostgreSqlRoleTestsFixture fixture)
         Assert.False(reader.GetBoolean(3));
         Assert.True(reader.GetBoolean(4));
         Assert.False(reader.GetBoolean(5));
+    }
+
+    [Fact]
+    public async Task DatabaseRoles_AreNotMembers_AndAppDoesNotOwnTables()
+    {
+        await using var connection = new NpgsqlConnection(fixture.MigrateConnectionString);
+        await connection.OpenAsync();
+
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT COUNT(*)
+            FROM pg_auth_members member_of
+            JOIN pg_roles role ON role.oid = member_of.roleid
+            JOIN pg_roles member ON member.oid = member_of.member
+            WHERE member.rolname = @app AND role.rolname = @migrate;
+            """,
+            connection))
+        {
+            command.Parameters.AddWithValue("app", DatabaseRoleNames.App);
+            command.Parameters.AddWithValue("migrate", DatabaseRoleNames.Migrate);
+            Assert.Equal(0, Convert.ToInt32(await command.ExecuteScalarAsync()));
+        }
+
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT COUNT(*)
+            FROM pg_auth_members member_of
+            JOIN pg_roles role ON role.oid = member_of.roleid
+            JOIN pg_roles member ON member.oid = member_of.member
+            WHERE member.rolname = @migrate AND role.rolname = @app;
+            """,
+            connection))
+        {
+            command.Parameters.AddWithValue("app", DatabaseRoleNames.App);
+            command.Parameters.AddWithValue("migrate", DatabaseRoleNames.Migrate);
+            Assert.Equal(0, Convert.ToInt32(await command.ExecuteScalarAsync()));
+        }
+
+        await using (var command = new NpgsqlCommand(
+            """
+            SELECT COUNT(*)
+            FROM pg_tables
+            WHERE schemaname = 'public' AND tableowner = @app;
+            """,
+            connection))
+        {
+            command.Parameters.AddWithValue("app", DatabaseRoleNames.App);
+            Assert.Equal(0, Convert.ToInt32(await command.ExecuteScalarAsync()));
+        }
     }
 
     [Fact]
