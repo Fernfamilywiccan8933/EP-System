@@ -1,3 +1,5 @@
+using EProcurement.Domain.Membership;
+using EProcurement.Domain.Rbac;
 using EProcurement.Domain.Tenancy;
 using EProcurement.Domain.Tenders;
 using Microsoft.EntityFrameworkCore;
@@ -46,5 +48,34 @@ public sealed class TenderTranslationConfiguration : IEntityTypeConfiguration<Te
         builder.Property(translation => translation.Language).HasMaxLength(2);
         builder.Property(translation => translation.Title).HasMaxLength(TenderTranslation.MaxTitleLength).IsRequired();
         builder.Property(translation => translation.Description).HasColumnType("text").IsRequired();
+    }
+}
+
+public sealed class TenderRoleAssignmentConfiguration : IEntityTypeConfiguration<TenderRoleAssignment>
+{
+    public void Configure(EntityTypeBuilder<TenderRoleAssignment> builder)
+    {
+        builder.ToTable("TenderRoleAssignments");
+        builder.HasKey(assignment => new
+        {
+            assignment.GovernmentEntityId,
+            assignment.TenderId,
+            assignment.EntityMembershipId,
+            assignment.RoleDefinitionId,
+        });
+
+        builder.HasOne<Tender>().WithMany()
+            .HasForeignKey(assignment => new { assignment.GovernmentEntityId, assignment.TenderId })
+            .HasPrincipalKey(tender => new { tender.GovernmentEntityId, tender.Id })
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<EntityMembership>().WithMany()
+            .HasForeignKey(assignment => new { assignment.EntityMembershipId, assignment.GovernmentEntityId })
+            .HasPrincipalKey(membership => new { membership.Id, membership.GovernmentEntityId })
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<RoleDefinition>().WithMany()
+            .HasForeignKey(assignment => assignment.RoleDefinitionId)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

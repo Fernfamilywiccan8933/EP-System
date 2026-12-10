@@ -1,5 +1,6 @@
 using EProcurement.Application.Rbac;
 using EProcurement.Domain.Membership;
+using EProcurement.Domain.Rbac;
 using EProcurement.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -52,6 +53,28 @@ public sealed class EfPermissionAssignmentSource(ApplicationDbContext db) : IPer
                 where membership.UserId == userId
                     && membership.SupplierId == supplierId
                     && membership.Status == MembershipStatus.Active
+                select new AssignedPermission(permission.Name, permission.RequiredScope))
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<AssignedPermission>> GetTenderRoleAssignmentsAsync(
+        Guid userId,
+        Guid governmentEntityId,
+        Guid tenderId,
+        CancellationToken cancellationToken = default)
+    {
+        return await (
+                from assignment in db.TenderRoleAssignments.AsNoTracking()
+                join membership in db.EntityMemberships.AsNoTracking() on assignment.EntityMembershipId equals membership.Id
+                join role in db.RoleDefinitions.AsNoTracking() on assignment.RoleDefinitionId equals role.Id
+                join link in db.RolePermissions.AsNoTracking() on role.Id equals link.RoleDefinitionId
+                join permission in db.PermissionDefinitions.AsNoTracking() on link.PermissionDefinitionId equals permission.Id
+                where assignment.GovernmentEntityId == governmentEntityId
+                    && assignment.TenderId == tenderId
+                    && membership.UserId == userId
+                    && membership.Status == MembershipStatus.Active
+                    && (role.AllowedAssignmentKinds & RoleAssignmentKind.TenderRoleAssignment) != RoleAssignmentKind.None
                 select new AssignedPermission(permission.Name, permission.RequiredScope))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);

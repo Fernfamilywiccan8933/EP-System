@@ -3,8 +3,7 @@ using EProcurement.Domain.Rbac;
 namespace EProcurement.Application.Rbac;
 
 /// <summary>
-/// Scope-safe effective permissions. Catalog links do not grant tender or committee permissions
-/// unless the matching assignment table exists. Those tables are absent in Phase 1, so those scopes are denied.
+/// Evaluates permissions through assignments for the requested scope.
 /// </summary>
 public sealed class PermissionEvaluator(IPermissionAssignmentSource source) : IPermissionEvaluator
 {
@@ -43,8 +42,17 @@ public sealed class PermissionEvaluator(IPermissionAssignmentSource source) : IP
                 return assigned.Any(item => item.Name == permission && item.RequiredScope == PermissionScope.Entity);
             }
             case PermissionScope.Tender:
-                _ = tenderId;
-                return false;
+            {
+                if (governmentEntityId is null || tenderId is null)
+                {
+                    return false;
+                }
+
+                var assigned = await source
+                    .GetTenderRoleAssignmentsAsync(userId, governmentEntityId.Value, tenderId.Value, cancellationToken)
+                    .ConfigureAwait(false);
+                return assigned.Any(item => item.Name == permission && item.RequiredScope == PermissionScope.Tender);
+            }
             case PermissionScope.Committee:
                 _ = committeeId;
                 return false;

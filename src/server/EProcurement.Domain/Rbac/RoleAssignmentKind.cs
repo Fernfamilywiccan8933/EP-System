@@ -1,7 +1,7 @@
 namespace EProcurement.Domain.Rbac;
 
 /// <summary>
-/// Where a role may be attached. Tender and committee flags are catalog-only until those tables exist.
+/// Where a role may be attached. Committee assignments remain catalog-only.
 /// </summary>
 [Flags]
 public enum RoleAssignmentKind

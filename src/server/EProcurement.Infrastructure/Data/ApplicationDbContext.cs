@@ -64,6 +64,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
 
     public DbSet<TenderTranslation> TenderTranslations => Set<TenderTranslation>();
 
+    public DbSet<TenderRoleAssignment> TenderRoleAssignments => Set<TenderRoleAssignment>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -83,6 +85,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
         modelBuilder.ApplyConfiguration(new BackgroundJobConfiguration());
         modelBuilder.ApplyConfiguration(new TenderConfiguration());
         modelBuilder.ApplyConfiguration(new TenderTranslationConfiguration());
+        modelBuilder.ApplyConfiguration(new TenderRoleAssignmentConfiguration());
 
         modelBuilder.Entity<EntityMembership>().HasQueryFilter(
             membership => CurrentGovernmentEntityId != null && membership.GovernmentEntityId == CurrentGovernmentEntityId);
@@ -94,5 +97,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
             tender => CurrentGovernmentEntityId != null && tender.GovernmentEntityId == CurrentGovernmentEntityId);
         modelBuilder.Entity<TenderTranslation>().HasQueryFilter(
             translation => CurrentGovernmentEntityId != null && translation.GovernmentEntityId == CurrentGovernmentEntityId);
+        modelBuilder.Entity<TenderRoleAssignment>().HasQueryFilter(
+            assignment => CurrentGovernmentEntityId != null && assignment.GovernmentEntityId == CurrentGovernmentEntityId);
     }
 }

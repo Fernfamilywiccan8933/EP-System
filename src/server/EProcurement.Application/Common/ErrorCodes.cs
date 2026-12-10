@@ -10,4 +10,7 @@ public static class ErrorCodes
     public const string Csrf = "csrf";
     public const string TooManyRequests = "too_many_requests";
     public const string Unauthorized = "unauthorized";
+    public const string TenderNotDraft = "tender_not_draft";
+    public const string TenderDeadlinePassed = "tender_deadline_passed";
+    public const string TenderTranslationsRequired = "tender_translations_required";
 }

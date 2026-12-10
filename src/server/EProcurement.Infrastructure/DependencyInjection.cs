@@ -3,6 +3,7 @@ using EProcurement.Application.Auth;
 using EProcurement.Application.Entities;
 using EProcurement.Application.Platform;
 using EProcurement.Application.Suppliers;
+using EProcurement.Application.Tenders;
 using EProcurement.Application.Rbac;
 using EProcurement.Application.Tenancy;
 using EProcurement.Infrastructure.Auditing;
@@ -15,10 +16,12 @@ using EProcurement.Infrastructure.Platform;
 using EProcurement.Infrastructure.Suppliers;
 using EProcurement.Infrastructure.Rbac;
 using EProcurement.Infrastructure.Tenancy;
+using EProcurement.Infrastructure.Tenders;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace EProcurement.Infrastructure;
 
@@ -68,6 +71,8 @@ public static class DependencyInjection
         services.AddScoped<IEntityMembershipService, EntityMembershipService>();
         services.AddScoped<ISupplierMembershipService, SupplierMembershipService>();
         services.AddScoped<IPlatformAuditService, PlatformAuditService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddScoped<ITenderService, TenderService>();
         return services;
     }
 }

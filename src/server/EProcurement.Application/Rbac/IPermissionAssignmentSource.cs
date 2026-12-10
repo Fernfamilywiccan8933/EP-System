@@ -13,6 +13,12 @@ public interface IPermissionAssignmentSource
         Guid governmentEntityId,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<AssignedPermission>> GetTenderRoleAssignmentsAsync(
+        Guid userId,
+        Guid governmentEntityId,
+        Guid tenderId,
+        CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<AssignedPermission>> GetSupplierRoleAssignmentsAsync(
         Guid userId,
         Guid supplierId,

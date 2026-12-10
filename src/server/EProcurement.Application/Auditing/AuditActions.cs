@@ -1,7 +1,7 @@
 namespace EProcurement.Application.Auditing;
 
 /// <summary>
-/// Stable audit action codes. The Phase 1.8 RLS INSERT policy allowlists must contain every value.
+/// Stable audit action codes. The RLS INSERT policy allowlists must contain every value.
 /// </summary>
 public static class AuditActions
 {
@@ -23,6 +23,9 @@ public static class AuditActions
         public const string MembershipReactivated = "entity.membership.reactivated";
         public const string SettingsUpdated = "entity.settings.updated";
         public const string UserRevoked = "entity.user.revoked";
+        public const string TenderCreated = "entity.tender.created";
+        public const string TenderUpdated = "entity.tender.updated";
+        public const string TenderPublished = "entity.tender.published";
     }
 
     public static class Platform
@@ -57,6 +60,9 @@ public static class AuditActions
         Entity.MembershipReactivated,
         Entity.SettingsUpdated,
         Entity.UserRevoked,
+        Entity.TenderCreated,
+        Entity.TenderUpdated,
+        Entity.TenderPublished,
     ];
 
     public static IReadOnlyList<string> PlatformMutations { get; } =

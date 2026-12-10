@@ -20,6 +20,13 @@ public sealed class DenyAllPermissionAssignmentSource : IPermissionAssignmentSou
         CancellationToken cancellationToken = default) =>
         Empty();
 
+    public Task<IReadOnlyList<AssignedPermission>> GetTenderRoleAssignmentsAsync(
+        Guid userId,
+        Guid governmentEntityId,
+        Guid tenderId,
+        CancellationToken cancellationToken = default) =>
+        Empty();
+
     private static Task<IReadOnlyList<AssignedPermission>> Empty() =>
         Task.FromResult<IReadOnlyList<AssignedPermission>>([]);
 }

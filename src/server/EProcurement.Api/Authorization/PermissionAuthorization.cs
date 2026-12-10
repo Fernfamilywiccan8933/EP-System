@@ -49,12 +49,28 @@ public sealed class PermissionAuthorizationHandler(IPermissionEvaluator evaluato
                 }
 
                 break;
+            case PermissionScope.Tender:
             case PermissionScope.Entity:
-                if (http is not null
-                    && EntityTenantMiddleware.TryParseEntityRoute(http.Request.Path, out var routeEntity)
-                    && Guid.TryParse(context.User.FindFirst("active_entity_id")?.Value, out var activeEntity)
-                    && activeEntity == routeEntity
-                    && await evaluator.HasPermissionAsync(userId, requirement.Permission, routeEntity, null, null, null, cancellationToken))
+                if (http is null
+                    || !EntityTenantMiddleware.TryParseEntityRoute(http.Request.Path, out var routeEntity)
+                    || !Guid.TryParse(context.User.FindFirst("active_entity_id")?.Value, out var activeEntity)
+                    || activeEntity != routeEntity)
+                {
+                    break;
+                }
+
+                Guid? tenderId = null;
+                if (defined.RequiredScope == PermissionScope.Tender)
+                {
+                    if (!Guid.TryParse(http.Request.RouteValues["tenderId"]?.ToString(), out var routeTender))
+                    {
+                        break;
+                    }
+
+                    tenderId = routeTender;
+                }
+
+                if (await evaluator.HasPermissionAsync(userId, requirement.Permission, routeEntity, null, tenderId, null, cancellationToken))
                 {
                     context.Succeed(requirement);
                 }

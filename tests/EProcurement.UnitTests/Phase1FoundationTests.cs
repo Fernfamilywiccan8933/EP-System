@@ -217,6 +217,9 @@ public sealed class Phase1FoundationTests
         public Task<IReadOnlyList<AssignedPermission>> GetEntityRoleAssignmentsAsync(Guid userId, Guid governmentEntityId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<AssignedPermission>>(Entity);
 
+        public Task<IReadOnlyList<AssignedPermission>> GetTenderRoleAssignmentsAsync(Guid userId, Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<AssignedPermission>>([]);
+
         public Task<IReadOnlyList<AssignedPermission>> GetSupplierRoleAssignmentsAsync(Guid userId, Guid supplierId, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<AssignedPermission>>(Supplier);
     }

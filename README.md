@@ -5,8 +5,8 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 ## Project status
 
 - **Phase 1 complete.** Sign-in, session rotation, context switching, role-based permissions, membership administration, platform audit, and Arabic and English navigation are available.
-- **Phase 2 underway.** The tender model supports tenant-owned drafts, Arabic and English content, UTC submission deadlines, and publication. EF Core filters and PostgreSQL row-level security protect tenders and their translations.
-- **Next milestone.** Connect the tender model to the API and bilingual screens for drafting, publication, and eligible supplier browsing. Bids, separate technical and financial openings, 60% technical and 40% price scoring, awards, and AI advisory are scheduled later.
+- **Phase 2 underway.** The tender API creates, edits, and publishes tenant-owned tenders with Arabic and English content and UTC submission deadlines. EF Core filters and PostgreSQL row-level security protect tenders, translations, and tender role assignments.
+- **Next milestone.** Add bilingual screens for drafting and publication, and browsing for eligible suppliers. Bids, separate technical and financial openings, 60% technical and 40% price scoring, awards, and AI advisory are scheduled later.
 
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
@@ -126,6 +126,19 @@ dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj --launc
 | `GET /api/me/capabilities` | Effective permissions for UI |
 
 Administration endpoints cover platform entities, cross-entity grants, platform audit logs, entity memberships, and supplier memberships. Inspect them in Swagger or in the [Phase 1 integration tests](tests/EProcurement.IntegrationTests/Phase1/).
+
+### Tender API
+
+Sign in and select the active government entity. Use `/api/entities/{governmentEntityId}/tenders` as the base path.
+
+| Method and path | Access and behavior |
+| --- | --- |
+| `POST` at the base path | Requires `entity.tenders.create`. Creates a draft with a future deadline and at least one translation, and grants the creator access to that tender. |
+| `GET /{tenderId}` | Returns the tender and its translations to assigned readers and authorized publishers in the entity. |
+| `PATCH /{tenderId}` | Requires `tender.update` for that tender. Updates the deadline or only the languages supplied in the request. |
+| `POST /{tenderId}/publish` | Requires `entity.tenders.publish`. The publisher may supply a final `submissionDeadlineUtc`. Both translations and a future deadline are required. Publication locks the draft for editing. |
+
+Draft requests use `submissionDeadlineUtc` (an ISO 8601 timestamp with an offset) and `translations` (objects with `language`, `title`, and `description`). The supported language codes are `ar` and `en`. Create, edit, and publish actions are audited in the same database transaction as the tender change.
 
 ## Frontend
 

@@ -938,6 +938,29 @@ namespace EProcurement.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Tenders.TenderRoleAssignment", b =>
+                {
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("EntityMembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("RoleDefinitionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("GovernmentEntityId", "TenderId", "EntityMembershipId", "RoleDefinitionId");
+
+                    b.HasIndex("RoleDefinitionId");
+
+                    b.HasIndex("EntityMembershipId", "GovernmentEntityId");
+
+                    b.ToTable("TenderRoleAssignments", (string)null);
+                });
+
             modelBuilder.Entity("EProcurement.Domain.Tenders.TenderTranslation", b =>
                 {
                     b.Property<Guid>("GovernmentEntityId")
@@ -1365,6 +1388,29 @@ namespace EProcurement.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("GovernmentEntityId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Tenders.TenderRoleAssignment", b =>
+                {
+                    b.HasOne("EProcurement.Domain.Rbac.RoleDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("RoleDefinitionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EProcurement.Domain.Membership.EntityMembership", null)
+                        .WithMany()
+                        .HasForeignKey("EntityMembershipId", "GovernmentEntityId")
+                        .HasPrincipalKey("Id", "GovernmentEntityId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EProcurement.Domain.Tenders.Tender", null)
+                        .WithMany()
+                        .HasForeignKey("GovernmentEntityId", "TenderId")
+                        .HasPrincipalKey("GovernmentEntityId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 

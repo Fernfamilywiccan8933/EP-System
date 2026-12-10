@@ -1,3 +1,5 @@
+using EProcurement.Application.Common;
+
 namespace EProcurement.Api.Errors;
 
 public static class ErrorLocalizer
@@ -15,6 +17,9 @@ public static class ErrorLocalizer
             "csrf" => arabic ? "فشل التحقق من الطلب." : "Request verification failed.",
             "too_many_requests" => arabic ? "طلبات كثيرة. حاول لاحقاً." : "Too many requests.",
             "unauthorized" => arabic ? "غير مصرح." : "Unauthorized.",
+            ErrorCodes.TenderNotDraft => arabic ? "يمكن تعديل المناقصة أو نشرها فقط عندما تكون مسودة." : "Only a draft tender can be edited or published.",
+            ErrorCodes.TenderDeadlinePassed => arabic ? "يجب نشر المناقصة قبل الموعد النهائي لتقديم العروض." : "Publish the tender before its submission deadline.",
+            ErrorCodes.TenderTranslationsRequired => arabic ? "أضف المحتوى بالعربية والإنجليزية قبل نشر المناقصة." : "Add Arabic and English translations before publishing.",
             _ => fallback ?? (arabic ? "حدث خطأ." : "Request failed."),
         };
     }
