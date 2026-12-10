@@ -43,5 +43,5 @@ For each project prompt, review the diff and run the relevant checks, commit the
 
 - **Committed backend at `0056f70`.** A fresh restore and build succeeded. All 16 unit tests and 33 integration tests passed, covering PostgreSQL migrations on a fresh database, login and session rotation, memberships, and tenant isolation.
 - **Frontend.** After reinstalling from the lockfile, type checking, the production build, and all five tests passed. Lint passed with six warnings.
-- **Working checkout.** The pending `Program.cs` edit enables Swagger in every environment and fails compilation because the API project does not reference the Swagger extensions. Resolve that edit and verify the working checkout before Phase 1 sign-off.
-- **Dependencies and push.** NuGet reported advisories in the ASP.NET Core Identity dependencies and SSH.NET in the integration test dependency graph. GitHub returned `Repository not found` for the configured origin.
+- **Working checkout after the Swagger fix.** The API builds and serves Swagger in Development. All 16 unit tests, 35 integration tests, and five frontend tests passed. The integration suite verifies the Swagger document and UI in Development and their absence in Production.
+- **Dependencies.** NuGet reported advisories in the ASP.NET Core Identity dependencies and SSH.NET in the integration test dependency graph.
