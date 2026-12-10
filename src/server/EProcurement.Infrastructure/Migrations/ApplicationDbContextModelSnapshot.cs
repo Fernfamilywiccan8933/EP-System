@@ -906,6 +906,67 @@ namespace EProcurement.Infrastructure.Migrations
                     b.ToTable("GovernmentEntities", (string)null);
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Tenders.Tender", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("PublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTimeOffset>("SubmissionDeadlineUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Tenders", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Tenders_PublicationState", "(\"Status\" = 'Draft' AND \"PublishedAtUtc\" IS NULL)\nOR (\"Status\" = 'Published' AND \"PublishedAtUtc\" IS NOT NULL\n    AND \"PublishedAtUtc\" >= \"CreatedAtUtc\" AND \"PublishedAtUtc\" < \"SubmissionDeadlineUtc\")");
+
+                            t.HasCheckConstraint("CK_Tenders_SubmissionDeadline", "\"SubmissionDeadlineUtc\" > \"CreatedAtUtc\"");
+                        });
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Tenders.TenderTranslation", b =>
+                {
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)");
+
+                    b.HasKey("GovernmentEntityId", "TenderId", "Language");
+
+                    b.ToTable("TenderTranslations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TenderTranslations_Language", "\"Language\" IN ('ar', 'en')");
+                        });
+                });
+
             modelBuilder.Entity("EProcurement.Infrastructure.Identity.ApplicationUser", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1298,6 +1359,25 @@ namespace EProcurement.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Tenders.Tender", b =>
+                {
+                    b.HasOne("EProcurement.Domain.Tenancy.GovernmentEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GovernmentEntityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Tenders.TenderTranslation", b =>
+                {
+                    b.HasOne("EProcurement.Domain.Tenders.Tender", null)
+                        .WithMany("Translations")
+                        .HasForeignKey("GovernmentEntityId", "TenderId")
+                        .HasPrincipalKey("GovernmentEntityId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EProcurement.Infrastructure.Identity.RefreshToken", b =>
                 {
                     b.HasOne("EProcurement.Infrastructure.Identity.ApplicationUser", null)
@@ -1356,6 +1436,11 @@ namespace EProcurement.Infrastructure.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Tenders.Tender", b =>
+                {
+                    b.Navigation("Translations");
                 });
 #pragma warning restore 612, 618
         }

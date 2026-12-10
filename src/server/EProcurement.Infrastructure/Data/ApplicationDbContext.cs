@@ -6,6 +6,7 @@ using EProcurement.Domain.Membership;
 using EProcurement.Domain.Rbac;
 using EProcurement.Domain.Suppliers;
 using EProcurement.Domain.Tenancy;
+using EProcurement.Domain.Tenders;
 using EProcurement.Infrastructure.Identity;
 using EProcurement.Infrastructure.Persistence.Configurations;
 using Microsoft.AspNetCore.Identity;
@@ -59,6 +60,10 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
 
     public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
 
+    public DbSet<Tender> Tenders => Set<Tender>();
+
+    public DbSet<TenderTranslation> TenderTranslations => Set<TenderTranslation>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -76,6 +81,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
         modelBuilder.ApplyConfiguration(new PlatformUserRoleConfiguration());
         modelBuilder.ApplyConfiguration(new CrossEntityGrantConfiguration());
         modelBuilder.ApplyConfiguration(new BackgroundJobConfiguration());
+        modelBuilder.ApplyConfiguration(new TenderConfiguration());
+        modelBuilder.ApplyConfiguration(new TenderTranslationConfiguration());
 
         modelBuilder.Entity<EntityMembership>().HasQueryFilter(
             membership => CurrentGovernmentEntityId != null && membership.GovernmentEntityId == CurrentGovernmentEntityId);
@@ -83,5 +90,9 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
             assignment => CurrentGovernmentEntityId != null && assignment.GovernmentEntityId == CurrentGovernmentEntityId);
         modelBuilder.Entity<BackgroundJob>().HasQueryFilter(
             job => CurrentGovernmentEntityId != null && job.GovernmentEntityId == CurrentGovernmentEntityId);
+        modelBuilder.Entity<Tender>().HasQueryFilter(
+            tender => CurrentGovernmentEntityId != null && tender.GovernmentEntityId == CurrentGovernmentEntityId);
+        modelBuilder.Entity<TenderTranslation>().HasQueryFilter(
+            translation => CurrentGovernmentEntityId != null && translation.GovernmentEntityId == CurrentGovernmentEntityId);
     }
 }
