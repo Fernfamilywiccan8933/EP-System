@@ -23,6 +23,16 @@ This schedule assumes a local Docker Compose demo, seeded accounts and supplier 
 
 If a milestone slips, preserve Days 13 and 14 and reduce screen polish and optional reporting first. Keep tenant isolation, bid confidentiality, authorization, score reproducibility, and Arabic/English checks in scope. Full dashboards, email integration, purchase orders, and an external AI provider can follow the demo unless the rubric requires them.
 
+## Proposed tender rules for the demo
+
+| Build days | Rule | Acceptance check |
+| --- | --- | --- |
+| 2–3 | The procurement officer picks the closing date and time before publication. Offer two- and four-hour shortcuts for demo tenders. Show the time zone, store the deadline in UTC, and require it to be in the future when publishing. Keep the deadline and criteria fixed once published under this demo profile. | Supplier and officer see the same closing instant. Publication rejects a past deadline. |
+| 4–6 | Each eligible supplier can save a draft and submit one final bid per tender. For the demo, final bids are locked on submission. The server stops accepting submissions at the deadline, including a request received exactly at the closing instant. | A request before the deadline can succeed and a request at or after it fails. Bid files stay sealed after submissions close. Rehearse with a seeded tender near its deadline so the walkthrough can continue promptly. |
+| 7–8 | After the deadline, an authorized opening officer releases technical envelopes in an audited action. Assigned reviewers record technical pass or fail. A second authorized release opens financial envelopes for technically eligible bids. Keep access checks per envelope and reviewer assignment. | Closing leaves both envelopes sealed. Technical opening leaves prices sealed. Financial release requires completed technical review. |
+| 9 | Apply one published scoring template to eligible bids. For discussion, use 60% technical quality and 40% price, with the lowest eligible price earning 100 price points and other price scores proportional to it. Run scoring only with the dedicated permission and keep tied ranks until a tie-break rule is agreed. | The same inputs and engine version produce the same ranking. Missing required evaluations prevent an official run. |
+| 10 | A designated AwardApprover confirms the highest-ranked eligible bid and records a reason. Link the award to the official scoring snapshot. Hold an award when the highest rank is tied until an approved rule resolves it. | Scoring alone leaves the award pending. An authorized award produces an audit entry and an in-app notification. |
+
 ## Git workflow
 
 For each project prompt, review the diff and run the relevant checks, commit the prompt's changes with a descriptive message such as `feat(tenders): add bilingual tender drafts`, and push to the configured upstream. Report the commit hash, verification results, and push status. Include existing edits when the prompt explicitly covers them.
