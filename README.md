@@ -1,10 +1,16 @@
 # E-Procurement System
 
-Government electronic procurement and tender management platform (greenfield). See [PROJECT_PLAN.md](./PROJECT_PLAN.md) for the full architecture and phased roadmap.
+E-Procurement System is a bilingual platform for government tenders. Multiple government entities share one deployment, with access scoped to the active entity or supplier organization.
 
-**Current status:** **Phase 1 complete** — PostgreSQL with RLS, JWT auth (access + refresh cookies), RBAC, platform and entity administration APIs, bilingual React shell (login, context picker, admin UI). Tenders, bids, supplier self-registration, and AI are not in scope yet.
+## Project status
 
-## Technology stack (approved)
+- **Phase 1 complete.** Sign-in, session rotation, context switching, role-based permissions, membership administration, platform audit, and Arabic and English navigation are available.
+- **Phase 2 underway.** The tender model supports tenant-owned drafts, Arabic and English content, UTC submission deadlines, and publication. EF Core filters and PostgreSQL row-level security protect tenders and their translations.
+- **Next milestone.** Connect the tender model to the API and bilingual screens for drafting, publication, and eligible supplier browsing. Bids, separate technical and financial openings, 60% technical and 40% price scoring, awards, and AI advisory are scheduled later.
+
+See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
+
+## Technology stack
 
 | Layer | Technology |
 |-------|------------|
@@ -17,6 +23,7 @@ Government electronic procurement and tender management platform (greenfield). S
 
 ```
 PROJECT_PLAN.md
+14_DAY_DELIVERY_PLAN.md
 README.md
 docker-compose.yml
 docs/adr/
@@ -31,15 +38,16 @@ tests/               # Unit + integration tests
 ## Prerequisites
 
 - [.NET 10 SDK](https://dotnet.microsoft.com/download)
+- EF Core CLI (`dotnet ef`, 10.x) to apply database migrations
 - [Node.js](https://nodejs.org/) (LTS 22+ recommended for CI parity)
 - [Docker Desktop](https://www.docker.com/) (for local PostgreSQL and Testcontainers integration tests)
 
 ## Environment configuration
 
-Copy environment defaults:
+From the repository root, copy the environment template and choose local PostgreSQL passwords in `.env`.
 
 ```powershell
-cp .env.example .env
+Copy-Item .env.example .env
 ```
 
 ### PostgreSQL (`.env`)
@@ -52,22 +60,20 @@ cp .env.example .env
 
 See **[docs/database.md](docs/database.md)** for roles, connection strings, and migration commands.
 
-### API (user secrets or environment)
+### API environment variables
 
-Set when running the backend (PowerShell examples):
+Set these in the PowerShell session that will run the migrations and API. Replace the password placeholders with the matching values in `.env`. Update the host, port, and database if you changed the defaults.
 
 ```powershell
-$env:ConnectionStrings__App = "Host=127.0.0.1;Port=5434;Database=eprocurement;Username=eprocurement_app;Password=$env:POSTGRES_APP_PASSWORD"
-$env:ConnectionStrings__Migrate = "Host=127.0.0.1;Port=5434;Database=eprocurement;Username=eprocurement_migrate;Password=$env:POSTGRES_MIGRATE_PASSWORD"
+$env:ConnectionStrings__App = 'Host=127.0.0.1;Port=5434;Database=eprocurement;Username=eprocurement_app;Password=<POSTGRES_APP_PASSWORD>'
+$env:ConnectionStrings__Migrate = 'Host=127.0.0.1;Port=5434;Database=eprocurement;Username=eprocurement_migrate;Password=<POSTGRES_MIGRATE_PASSWORD>'
 
-# Required in non-development for stable JWT validation (min 32 bytes); optional in Development (ephemeral key if empty)
-$env:Auth__SigningKey = "your-local-dev-signing-key-at-least-32-bytes"
-# Optional in Development only: if Auth:SigningKey is unset, the API generates an ephemeral key at startup (not for Production/Staging).
-
-# Optional: bootstrap a platform administrator on startup (Development)
-$env:Seed__PlatformAdminEmail = "admin@local.test"
-$env:Seed__PlatformAdminPassword = "ChangeMe1!"
+# Optional local platform administrator for the demo
+$env:Seed__PlatformAdminEmail = 'admin@local.test'
+$env:Seed__PlatformAdminPassword = '<choose-a-local-password>'
 ```
+
+Development generates a temporary JWT signing key when `Auth__SigningKey` is empty. Set a private key of at least 32 bytes to keep sessions valid across restarts. Staging and Production require a configured key.
 
 CORS allows `http://localhost:5173` in Development (`appsettings.Development.json`).
 
@@ -89,7 +95,6 @@ Provision or refresh roles after password changes:
 Apply EF Core migrations (migrate role):
 
 ```powershell
-$env:ConnectionStrings__Migrate = "Host=127.0.0.1;Port=5434;Database=eprocurement;Username=eprocurement_migrate;Password=$env:POSTGRES_MIGRATE_PASSWORD"
 dotnet ef database update --project src/server/EProcurement.Infrastructure/EProcurement.Infrastructure.csproj --startup-project src/server/EProcurement.Api/EProcurement.Api.csproj
 ```
 
@@ -102,9 +107,9 @@ dotnet restore src/server/EProcurement.sln
 dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj --launch-profile http
 ```
 
-Default HTTP URL: `http://localhost:5263`
-
-Health check: `GET http://localhost:5263/health` → `{ "status": "healthy" }`
+- API base URL is `http://localhost:5263`.
+- `GET http://localhost:5263/health` returns `{ "status": "healthy" }`.
+- Swagger UI is available in Development at `http://localhost:5263/swagger`.
 
 ### Auth (Phase 1)
 
@@ -120,7 +125,7 @@ Health check: `GET http://localhost:5263/health` → `{ "status": "healthy" }`
 | `POST /api/auth/context/supplier` | Switch supplier context |
 | `GET /api/me/capabilities` | Effective permissions for UI |
 
-Platform and entity administration: `/api/platform/*`, `/api/entities/{id}/memberships/*` (see integration tests in `tests/EProcurement.IntegrationTests/Phase1/`).
+Administration endpoints cover platform entities, cross-entity grants, platform audit logs, entity memberships, and supplier memberships. Inspect them in Swagger or in the [Phase 1 integration tests](tests/EProcurement.IntegrationTests/Phase1/).
 
 ## Frontend
 
@@ -155,7 +160,7 @@ npm test
 npm run build
 ```
 
-Integration tests use Testcontainers when Docker is available.
+Start Docker before running the integration tests. Testcontainers provisions a fresh PostgreSQL database for migrations, authentication, tenant isolation, and tender persistence checks.
 
 ## CI
 
@@ -168,4 +173,4 @@ GitHub Actions workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) b
 
 ## Next phase
 
-Phase 2 (procurement domain) starts only after explicit approval of Phase 1 sign-off.
+Phase 1 readiness was verified before starting Phase 2. The [delivery plan](14_DAY_DELIVERY_PLAN.md#day-1-phase-1-readiness) records the check results and the tender work scheduled next.
