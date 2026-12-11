@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet } from 'react-router-dom'
 import { canAccessPlatformEntities, Permissions } from '../api/permissions'
@@ -12,6 +13,7 @@ function navClassName({ isActive }: { isActive: boolean }): string {
 
 export function AppShell() {
   const { t } = useTranslation()
+  const main = useRef<HTMLElement>(null)
   const { capabilities, hasPermission, needsContextSelection } = useAuth()
 
   const permissions = capabilities?.permissions ?? []
@@ -30,6 +32,10 @@ export function AppShell() {
 
   return (
     <div className="shell">
+      <a className="shell__skip-link" href="#main-content" onClick={(event) => {
+        event.preventDefault()
+        main.current?.focus()
+      }}>{t('nav.skipToMain')}</a>
       <header className="shell__header">
         <div className="shell__brand">
           <NavLink to="/" className="shell__title-link">
@@ -103,7 +109,7 @@ export function AppShell() {
           </ul>
         </nav>
 
-        <main className="shell__main">
+        <main ref={main} id="main-content" className="shell__main" tabIndex={-1}>
           <Outlet />
         </main>
       </div>

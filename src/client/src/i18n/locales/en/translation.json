@@ -25,6 +25,7 @@
     "loginFailed": "Sign-in failed. Check your credentials and try again."
   },
   "nav": {
+    "skipToMain": "Skip to main content",
     "entityTenders": "Entity tenders",
     "supplierTenders": "Published tenders",
     "primary": "Main navigation",
@@ -230,6 +231,8 @@
     "BidOpeningOfficer": "Bid opening officer",
     "FinancialReviewer": "Financial reviewer",
     "AwardApprover": "Award approver",
-    "AuthorizedAuditor": "Authorized auditor"
+    "AuthorizedAuditor": "Authorized auditor",
+    "SupplierOrgAdmin": "Supplier organization administrator",
+    "SupplierUser": "Supplier user"
   }
 }

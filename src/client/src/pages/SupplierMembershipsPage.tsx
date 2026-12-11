@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SUPPLIER_MEMBERSHIP_ROLES } from '../api/permissions'
 import { createSupplierMembership, listSupplierMemberships } from '../api/supplierApi'
@@ -7,9 +7,11 @@ import { ApiError } from '../api/httpClient'
 import { useAuth } from '../auth/AuthContext'
 import { ForbiddenPanel } from '../components/ForbiddenPanel'
 import { LoadingPanel } from '../components/LoadingPanel'
+import { ScrollableTable } from '../components/ScrollableTable'
 
 export function SupplierMembershipsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const headingId = useId()
   const { capabilities } = useAuth()
   const supplierId = capabilities?.supplierOrganizationId
 
@@ -72,54 +74,58 @@ export function SupplierMembershipsPage() {
     return <LoadingPanel />
   }
 
+  const listFormat = new Intl.ListFormat(i18n.language)
+  const roleLabel = (role: string) => t(`roles.${role}`, { defaultValue: role })
+
   return (
-    <section>
-      <h1>{t('supplier.memberships.title')}</h1>
+    <section className="page">
+      <h1 id={headingId} className="page__title">{t('supplier.memberships.title')}</h1>
       {error ? (
-        <p className="form-error" role="alert">
+        <p className="form-card__error" role="alert">
           {error}
         </p>
       ) : null}
-      <form className="stack" onSubmit={(event) => void handleCreate(event)}>
-        <label>
-          {t('supplier.memberships.email')}
-          <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
-        </label>
-        <fieldset>
+      <form className="form-card form-card--inline" onSubmit={(event) => void handleCreate(event)}>
+        <div className="form-field">
+          <label className="form-field__label" htmlFor={`${headingId}-email`}>{t('supplier.memberships.email')}</label>
+          <input id={`${headingId}-email`} type="email" dir="ltr" className="form-field__input"
+            value={email} onChange={(event) => setEmail(event.target.value)} required />
+        </div>
+        <fieldset className="role-picker">
           <legend>{t('supplier.memberships.roles')}</legend>
-          {SUPPLIER_MEMBERSHIP_ROLES.map((role) => (
-            <label key={role}>
-              <input
-                type="checkbox"
-                checked={selectedRoles.includes(role)}
-                onChange={() => toggleRole(role)}
-              />
-              {role}
-            </label>
-          ))}
+          <div className="role-picker__options">
+            {SUPPLIER_MEMBERSHIP_ROLES.map((role) => (
+              <label key={role} className="role-picker__option">
+                <input type="checkbox" checked={selectedRoles.includes(role)} onChange={() => toggleRole(role)} />
+                {roleLabel(role)}
+              </label>
+            ))}
+          </div>
         </fieldset>
-        <button type="submit" disabled={creating}>
+        <button type="submit" className="btn btn--primary" disabled={creating}>
           {t('supplier.memberships.add')}
         </button>
       </form>
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>{t('supplier.memberships.tableEmail')}</th>
-            <th>{t('supplier.memberships.tableRoles')}</th>
-            <th>{t('supplier.memberships.tableStatus')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {memberships.map((membership) => (
-            <tr key={membership.id}>
-              <td>{membership.email}</td>
-              <td>{membership.roles.join(', ')}</td>
-              <td>{membership.status}</td>
+      <ScrollableTable labelledBy={headingId}>
+        <table className="data-table data-table--scroll data-table--supplier">
+          <thead>
+            <tr>
+              <th scope="col">{t('supplier.memberships.tableEmail')}</th>
+              <th scope="col">{t('supplier.memberships.tableRoles')}</th>
+              <th scope="col">{t('supplier.memberships.tableStatus')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {memberships.map((membership) => (
+              <tr key={membership.id}>
+                <td className="data-table__wrap-text"><bdi dir="ltr">{membership.email}</bdi></td>
+                <td>{listFormat.format(membership.roles.map(roleLabel))}</td>
+                <td>{t(`adminActions.status.${membership.status}`, { defaultValue: membership.status })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollableTable>
     </section>
   )
 }

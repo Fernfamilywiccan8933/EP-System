@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { listPlatformAuditLogs } from '../api/platformAuditApi'
 import type { PlatformAuditLogResponse } from '../api/types'
 import { ApiError } from '../api/httpClient'
 import { LoadingPanel } from '../components/LoadingPanel'
+import { ScrollableTable } from '../components/ScrollableTable'
 
 export function PlatformAuditPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const headingId = useId()
   const [rows, setRows] = useState<PlatformAuditLogResponse[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -32,35 +34,39 @@ export function PlatformAuditPage() {
     return <LoadingPanel />
   }
 
+  const formatDate = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'UTC' })
+
   return (
-    <section>
-      <h1>{t('platform.audit.title')}</h1>
+    <section className="page">
+      <h1 id={headingId} className="page__title">{t('platform.audit.title')}</h1>
       {error ? (
-        <p className="form-error" role="alert">
+        <p className="form-card__error" role="alert">
           {error}
         </p>
       ) : null}
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>{t('platform.audit.occurredAt')}</th>
-            <th>{t('platform.audit.action')}</th>
-            <th>{t('platform.audit.resource')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.id}>
-              <td>{new Date(row.occurredAtUtc).toLocaleString()}</td>
-              <td>{row.action}</td>
-              <td>
-                {row.resourceType}
-                {row.resourceId ? ` / ${row.resourceId}` : ''}
-              </td>
+      <ScrollableTable labelledBy={headingId}>
+        <table className="data-table data-table--scroll">
+          <thead>
+            <tr>
+              <th scope="col">{t('platform.audit.occurredAt')}</th>
+              <th scope="col">{t('platform.audit.action')}</th>
+              <th scope="col">{t('platform.audit.resource')}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td><time dateTime={row.occurredAtUtc}>{formatDate.format(new Date(row.occurredAtUtc))}</time></td>
+                <td className="data-table__wrap-text"><bdi dir="ltr">{row.action}</bdi></td>
+                <td className="data-table__wrap-text">
+                  <bdi dir="ltr">{row.resourceType}</bdi>
+                  {row.resourceId ? <bdi dir="ltr" className="text-muted data-table__secondary">{row.resourceId}</bdi> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </ScrollableTable>
     </section>
   )
 }

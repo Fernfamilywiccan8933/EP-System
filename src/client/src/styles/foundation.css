@@ -56,7 +56,7 @@
 
 .language-switcher__label {
   font-size: 0.875rem;
-  color: #4a5568;
+  color: var(--muted-text, #4a5568);
   margin-inline-end: 0.25rem;
 }
 
@@ -87,12 +87,50 @@
 }
 
 .shell {
+  --focus-ring: #174473;
+  --muted-text: #4a5568;
+  position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
 }
 
+.shell__skip-link {
+  --focus-ring: #ffcf70;
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-start: 0.5rem;
+  z-index: 2;
+  max-inline-size: calc(100% - 1rem);
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: #fff;
+  color: #0f1a2e;
+  font-weight: 600;
+}
+
+.shell__skip-link:not(:focus) {
+  inline-size: 1px;
+  block-size: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.shell :is(a[href], button, .data-table-wrap):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+
+.shell__main:focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: -3px;
+}
+
 .shell__header {
+  --focus-ring: #ffcf70;
+  --muted-text: #dce4ef;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -112,11 +150,17 @@
   gap: 0.75rem;
 }
 
+.shell__brand, .shell__toolbar, .user-menu {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
 .shell__title-link {
   color: inherit;
   font-size: 1.125rem;
   font-weight: 600;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .shell__title-link:hover {
@@ -149,10 +193,12 @@
   flex: 1;
   gap: 0;
   min-height: 0;
+  min-inline-size: 0;
 }
 
 .shell-nav {
   flex: 0 0 15rem;
+  min-inline-size: 0;
   padding-block: 1.25rem;
   padding-inline: 1rem;
   background: #e8edf4;
@@ -176,6 +222,7 @@
   color: #1a2332;
   text-decoration: none;
   font-size: 0.95rem;
+  overflow-wrap: anywhere;
 }
 
 .shell-nav__link:hover {
@@ -190,6 +237,7 @@
 
 .shell__main {
   flex: 1;
+  min-inline-size: 0;
   padding-block: 1.5rem;
   padding-inline: 1.5rem;
   max-width: 60rem;
@@ -292,6 +340,8 @@
 
 .form-field__input {
   font: inherit;
+  min-inline-size: 0;
+  max-inline-size: 100%;
   padding-block: 0.5rem;
   padding-inline: 0.65rem;
   border: 1px solid #c5cdd9;
@@ -347,10 +397,12 @@
 
 .user-menu__email {
   font-size: 0.875rem;
-  color: #dce4ef;
-  max-width: 14rem;
+  color: var(--muted-text, #dce4ef);
+  min-inline-size: 0;
+  max-inline-size: min(14rem, 100%);
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .context-badge {
@@ -360,6 +412,8 @@
   border-radius: 999px;
   background: rgb(255 255 255 / 12%);
   color: #e8edf4;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }
 
 .context-badge--link {
@@ -397,6 +451,8 @@
 
 .data-table-wrap {
   overflow-x: auto;
+  max-inline-size: 100%;
+  overscroll-behavior-inline: contain;
   border: 1px solid #c5cdd9;
   border-radius: 0.5rem;
   background: #fff;
@@ -407,6 +463,16 @@
   border-collapse: collapse;
   font-size: 0.925rem;
 }
+
+.data-table--scroll {
+  min-inline-size: 32rem;
+  table-layout: fixed;
+}
+
+.data-table--supplier thead th:first-child { inline-size: 52%; }
+.data-table--supplier thead th:last-child { inline-size: 19%; }
+.data-table__wrap-text { overflow-wrap: anywhere; }
+.data-table__secondary { display: block; }
 
 .data-table th,
 .data-table td {
@@ -471,7 +537,7 @@
 }
 
 .text-muted {
-  color: #718096;
+  color: var(--muted-text, #4a5568);
   font-size: 0.875rem;
 }
 
@@ -520,12 +586,14 @@
   border: 1px solid #e2e8f0;
   border-radius: 0.375rem;
   padding: 0.75rem;
+  min-inline-size: 0;
+  margin-inline: 0;
 }
 
 .role-picker__options {
   display: grid;
   gap: 0.35rem;
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
 
 .role-picker__option {
