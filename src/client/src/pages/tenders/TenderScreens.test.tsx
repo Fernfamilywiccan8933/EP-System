@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -28,6 +28,10 @@ function renderApp(path: string, supplier: boolean, api: (path: string, init?: R
     if (url.pathname === '/api/me/capabilities') {
       return Response.json({ ...context, permissions: supplier ? [Permissions.supplierTendersViewPublished]
         : [Permissions.entityTendersCreate, Permissions.entityTendersPublish] })
+    }
+    if (url.pathname === '/api/auth/me/entity-memberships' && !supplier) {
+      return Response.json([{ membershipId: 'membership', governmentEntityId: entityId, entityCode: 'EDU',
+        nameEn: 'Education Department', nameAr: 'مديرية التربية', status: 'Active' }])
     }
     if (url.pathname.startsWith('/api/auth/me/')) return Response.json([])
     return api(url.pathname, init)
@@ -65,7 +69,7 @@ it('creates, edits and publishes a bilingual tender through the staff screens', 
       return Response.json(tender, { status: method === 'POST' ? 201 : 200 })
     }
     if (path === `${entityApi}/${tenderId}/publish` && method === 'POST') {
-      writes.push({ method })
+      writes.push({ method, body: init?.body ? JSON.parse(String(init.body)) as TenderDraftRequest : undefined })
       tender = { ...tender, status: 'Published', canEdit: false, publishedAtUtc: new Date().toISOString() }
       return Response.json(tender)
     }
@@ -73,32 +77,132 @@ it('creates, edits and publishes a bilingual tender through the staff screens', 
   })
 
   await user.click(await screen.findByRole('link', { name: 'Create tender' }))
+  const readiness = within(screen.getByRole('region', { name: 'Draft readiness' }))
+  expect(readiness.getAllByText('Needs attention')).toHaveLength(3)
+  await user.click(readiness.getByRole('button', { name: 'Add English content' }))
+  const englishTitle = screen.getByLabelText('Title (English)')
+  expect(englishTitle).toHaveFocus()
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
-  expect(screen.getByRole('alert')).toHaveTextContent('Choose a valid submission deadline')
-  await user.type(screen.getByLabelText('Title (English)'), 'School equipment')
-  await user.type(screen.getByLabelText('Description (English)'), 'Supply tables')
+  await waitFor(() => expect(englishTitle).toHaveFocus())
+  expect(englishTitle).toHaveAttribute('aria-invalid', 'true')
+  expect(englishTitle).toHaveAccessibleDescription('Enter a title and description in at least one language.')
+  const englishDeadline = screen.getByLabelText('Submission deadline')
+  expect(englishDeadline).toHaveAttribute('aria-invalid', 'true')
+  expect(englishDeadline).toHaveAccessibleDescription(expect.stringContaining('Choose a valid submission deadline'))
+  expect(englishDeadline).toHaveAccessibleDescription(expect.stringContaining('Local time zone'))
+
+  await user.type(englishTitle, 'School equipment')
+  const englishDescription = screen.getByLabelText('Description (English)')
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  await waitFor(() => expect(englishDescription).toHaveFocus())
+  expect(englishDescription).toHaveAccessibleDescription('Enter a description for this language.')
+  await user.type(englishDescription, 'Supply tables')
   await user.click(screen.getByRole('button', { name: 'In 2 hours' }))
+  expect(readiness.getAllByText('Ready')).toHaveLength(2)
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
   expect(await screen.findByText('Add English and Arabic content before publishing.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Publish tender' })).not.toBeInTheDocument()
-  await user.click(screen.getByRole('link', { name: 'Edit draft' }))
-  await screen.findByLabelText('Title (English)')
 
   await user.click(screen.getByRole('button', { name: 'Arabic' }))
   expect(document.documentElement.dir).toBe('rtl')
-  const arabicTitle = screen.getByLabelText('العنوان (بالعربية)')
+  await user.click(screen.getByRole('link', { name: 'إضافة المحتوى بالعربية' }))
+  const arabicTitle = await screen.findByLabelText('العنوان (بالعربية)')
+  await waitFor(() => expect(arabicTitle).toHaveFocus())
   expect(arabicTitle).toHaveAttribute('dir', 'rtl')
   expect(screen.getByLabelText('العنوان (بالإنجليزية)')).toHaveValue('School equipment')
   await user.type(arabicTitle, 'معدات مدرسية')
-  await user.type(screen.getByLabelText('الوصف (بالعربية)'), 'توريد طاولات')
+  await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
+  const arabicDescription = screen.getByLabelText('الوصف (بالعربية)')
+  await waitFor(() => expect(arabicDescription).toHaveFocus())
+  expect(arabicDescription).toHaveAttribute('aria-invalid', 'true')
+  expect(arabicDescription).toHaveAccessibleDescription('أدخل وصفًا بهذه اللغة.')
+  await user.type(arabicDescription, 'توريد طاولات')
   await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
 
-  await user.click(await screen.findByRole('button', { name: 'نشر المناقصة' }))
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const review = await screen.findByRole('form', { name: 'مراجعة النشر' })
+  expect(within(review).getByText('مديرية التربية')).toBeInTheDocument()
+  expect(within(review).getByText(timeZone)).toBeInTheDocument()
+  expect(review.querySelector('time')).toHaveAttribute('datetime', tender.submissionDeadlineUtc)
+  expect(within(review).getByRole('button', { name: 'نشر المناقصة' })).toHaveAccessibleDescription(expect.stringContaining('يغلق المسودة أمام التعديل'))
+  await user.click(screen.getByRole('button', { name: 'English' }))
+  const englishReview = within(screen.getByRole('form', { name: 'Review publication' }))
+  expect(englishReview.getByText('Active organization')).toBeInTheDocument()
+  expect(englishReview.getByText('Education Department')).toBeInTheDocument()
+  expect(englishReview.getByRole('button', { name: 'Publish tender' })).toHaveAccessibleDescription(expect.stringContaining('locks the draft for editing'))
+  await user.click(screen.getByRole('button', { name: 'Arabic' }))
+
+  const arabicReview = within(screen.getByRole('form', { name: 'مراجعة النشر' }))
+  const arabicDeadline = arabicReview.getByLabelText('الموعد النهائي لتقديم العروض')
+  fireEvent.change(arabicDeadline, { target: { value: '2000-01-01T09:00' } })
+  await user.click(arabicReview.getByRole('button', { name: 'نشر المناقصة' }))
+  await waitFor(() => expect(arabicDeadline).toHaveFocus())
+  expect(arabicDeadline).toHaveAttribute('aria-invalid', 'true')
+  expect(arabicDeadline).toHaveAccessibleDescription(expect.stringContaining('اختر موعدًا نهائيًا صالحًا'))
+  expect(writes).toHaveLength(2)
+
+  await user.click(arabicReview.getByRole('button', { name: 'بعد أربع ساعات' }))
+  const confirmedDeadline = review.querySelector('time')?.dateTime
+  expect(confirmedDeadline).toBeTruthy()
+  expect(confirmedDeadline).not.toBe(tender.submissionDeadlineUtc)
+  await user.click(arabicReview.getByRole('button', { name: 'نشر المناقصة' }))
   expect(await screen.findByText('تم نشر المناقصة.')).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'تعديل المسودة' })).not.toBeInTheDocument()
   expect(writes[0].body?.submissionDeadlineUtc).toMatch(/Z$/)
   expect(writes.map((write) => write.method)).toEqual(['POST', 'PATCH', 'POST'])
   expect(writes[1].body).toEqual({ translations: [{ language: 'ar', title: 'معدات مدرسية', description: 'توريد طاولات' }] })
+  expect(writes[2].body).toEqual({ submissionDeadlineUtc: confirmedDeadline })
+})
+
+it('associates API validation with the edited language and focuses that field', async () => {
+  const user = userEvent.setup()
+  await changeAppLocale('ar')
+  const tender: EntityTender = {
+    id: tenderId, governmentEntityId: entityId, status: 'Draft', submissionDeadlineUtc: new Date(Date.now() + 7_200_000).toISOString(),
+    publishedAtUtc: null, translations: [{ language: 'en', title: 'Equipment', description: 'Supplies' }], canEdit: true,
+  }
+  renderApp(`/entity/tenders/${tenderId}/edit?language=ar`, false, (path, init) => {
+    if (path === `${entityApi}/${tenderId}` && init?.method === 'GET') return Response.json(tender)
+    return Response.json({ errors: { 'Translations[0].Title': ['Invalid title.'], SubmissionDeadlineUtc: ['Invalid deadline.'] } }, { status: 400 })
+  })
+
+  const title = await screen.findByLabelText('العنوان (بالعربية)')
+  fireEvent.change(title, { target: { value: 'عنوان المناقصة' } })
+  fireEvent.change(screen.getByLabelText('الوصف (بالعربية)'), { target: { value: 'وصف المناقصة' } })
+  await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
+  await waitFor(() => expect(title).toHaveAccessibleDescription(expect.stringContaining('تحقّق من العنوان')))
+  expect(title).toHaveFocus()
+  expect(title).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByLabelText('العنوان (بالإنجليزية)')).not.toHaveAttribute('aria-invalid')
+  expect(screen.getByLabelText('الموعد النهائي لتقديم العروض')).toHaveAttribute('aria-invalid', 'true')
+})
+
+it('saves an Arabic-only draft and opens the missing English translation directly', async () => {
+  const user = userEvent.setup()
+  await changeAppLocale('ar')
+  let draft: EntityTender | undefined
+  renderApp('/entity/tenders/new', false, (path, init) => {
+    if (path === entityApi && init?.method === 'POST') {
+      const request = JSON.parse(String(init.body)) as TenderDraftRequest
+      draft = {
+        id: tenderId, governmentEntityId: entityId, status: 'Draft', submissionDeadlineUtc: request.submissionDeadlineUtc!,
+        publishedAtUtc: null, translations: request.translations!, canEdit: true,
+      }
+      return Response.json(draft, { status: 201 })
+    }
+    return draft ? Response.json(draft) : new Response(null, { status: 404 })
+  })
+
+  fireEvent.change(await screen.findByLabelText('العنوان (بالعربية)'), { target: { value: 'معدات مدرسية' } })
+  fireEvent.change(screen.getByLabelText('الوصف (بالعربية)'), { target: { value: 'توريد طاولات' } })
+  await user.click(screen.getByRole('button', { name: 'بعد ساعتين' }))
+  await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
+
+  await user.click(await screen.findByRole('link', { name: 'إضافة المحتوى بالإنجليزية' }))
+  const title = await screen.findByLabelText('العنوان (بالإنجليزية)')
+  await waitFor(() => expect(title).toHaveFocus())
+  expect(title).toHaveAttribute('dir', 'ltr')
+  expect(draft?.translations).toEqual([{ language: 'ar', title: 'معدات مدرسية', description: 'توريد طاولات' }])
 })
 
 it('browses eligible supplier tenders and switches published content between English and Arabic', async () => {

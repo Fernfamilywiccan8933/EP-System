@@ -1,16 +1,17 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  createTender, updateTender, type EntityTender, type TenderLanguage, type TenderTranslation,
+  createTender, updateTender, type EntityTender, type TenderLanguage,
 } from '../../api/tenderApi'
-import { DeadlineField, TenderError } from './TenderElements'
-import { direction, localDateInput, validFutureDeadline } from './tenderPresentation'
+import { DeadlineField, TenderError, TenderFieldError, TenderReadiness } from './TenderElements'
+import { direction, languageFor, localDateInput, validFutureDeadline } from './tenderPresentation'
+import { maxTenderTitleLength, tenderApiFieldErrors, tenderLanguages, translationReady, validateDraftText,
+  type DraftText, type TranslationText } from './tenderValidation'
+import { useTenderClock } from './useTenderClock'
+import { useTenderFieldFeedback } from './useTenderFieldFeedback'
 
-const languages = ['en', 'ar'] as const
-const maxTitleLength = 256
-type Text = Omit<TenderTranslation, 'language'>
-type DraftText = Record<TenderLanguage, Text>
+const textFields = ['title', 'description'] as const
 
 function initialText(tender?: EntityTender): DraftText {
   const text: DraftText = { en: { title: '', description: '' }, ar: { title: '', description: '' } }
@@ -21,53 +22,67 @@ function initialText(tender?: EntityTender): DraftText {
 }
 
 export function TenderDraftForm({ entityId, tender }: { entityId: string; tender?: EntityTender }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const navigate = useNavigate()
+  const [query] = useSearchParams()
+  const formId = useId()
+  const now = useTenderClock()
+  const { errors, form, focusField, showErrors, clearError } = useTenderFieldFeedback()
   const original = initialText(tender)
   const originalDeadline = tender ? localDateInput(new Date(tender.submissionDeadlineUtc)) : ''
   const [text, setText] = useState(() => initialText(tender))
   const [deadline, setDeadline] = useState(originalDeadline)
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState<string | null>(null)
+  const [unchanged, setUnchanged] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const backPath = tender ? `/entity/tenders/${tender.id}` : '/entity/tenders'
 
-  function changeText(language: TenderLanguage, field: keyof Text, value: string) {
+  const requestedLanguage = query.get('language')
+  useEffect(() => {
+    if (requestedLanguage === 'en' || requestedLanguage === 'ar') focusField(`${requestedLanguage}-title`)
+  }, [focusField, requestedLanguage])
+
+  function changeText(language: TenderLanguage, field: keyof TranslationText, value: string) {
     setText((previous) => ({ ...previous, [language]: { ...previous[language], [field]: value } }))
+    clearError(`${language}-${field}`)
+    setUnchanged(false)
+  }
+
+  function changeDeadline(value: string) {
+    setDeadline(value)
+    clearError('deadline')
+    setUnchanged(false)
+  }
+
+  const ready = {
+    en: translationReady(text.en) && !errors['en-title'] && !errors['en-description'],
+    ar: translationReady(text.ar) && !errors['ar-title'] && !errors['ar-description'],
+    deadline: !errors.deadline && (tender && deadline === originalDeadline
+      ? Date.parse(tender.submissionDeadlineUtc) > now
+      : Boolean(validFutureDeadline(deadline, now))),
+  }
+
+  function translationAction(language: TenderLanguage) {
+    const titleNeedsAttention = !text[language].title.trim() || errors[`${language}-title`]
+    return <button className="btn btn--secondary" type="button" disabled={saving}
+      onClick={() => focusField(titleNeedsAttention ? `${language}-title` : `${language}-description`)}>
+      {t(`tenders.readiness.add.${language}`)}
+    </button>
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (saving) return
-    setMessage(null)
+    setUnchanged(false)
     setError(null)
-
-    const translations: TenderTranslation[] = []
-    for (const language of languages) {
-      const { title, description } = text[language]
-      const normalized = { title: title.trim(), description: description.trim() }
-      const before = original[language]
-      if ((!normalized.title || !normalized.description) && (normalized.title || normalized.description || before.title)) {
-        setMessage('completeTranslation')
-        return
-      }
-      if (normalized.title && (normalized.title !== before.title || normalized.description !== before.description)) {
-        translations.push({ language, ...normalized })
-      }
-    }
-
+    const { errors: invalid, translations } = validateDraftText(text, original, Boolean(tender), languageFor(i18n.language))
     const deadlineChanged = !tender || deadline !== originalDeadline
     const submissionDeadlineUtc = deadlineChanged ? validFutureDeadline(deadline) : undefined
-    if (deadlineChanged && !submissionDeadlineUtc) {
-      setMessage('futureDeadline')
-      return
-    }
-    if (!tender && translations.length === 0) {
-      setMessage('translationRequired')
-      return
-    }
+    if (deadlineChanged && !submissionDeadlineUtc) invalid.deadline = 'futureDeadline'
+    showErrors(invalid)
+    if (Object.keys(invalid).length) return
     if (!deadlineChanged && translations.length === 0) {
-      setMessage('nothingToSave')
+      setUnchanged(true)
       return
     }
 
@@ -77,7 +92,9 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
       const saved = tender ? await updateTender(entityId, tender.id, draft) : await createTender(entityId, draft)
       navigate(`/entity/tenders/${saved.id}`, { replace: true })
     } catch (failure) {
-      setError(failure)
+      const invalid = tenderApiFieldErrors(failure, translations)
+      if (Object.keys(invalid).length) showErrors(invalid)
+      else setError(failure)
     } finally {
       setSaving(false)
     }
@@ -88,27 +105,38 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
       <Link className="tender-back" to={backPath}>{t(tender ? 'tenders.backToTender' : 'tenders.backToList')}</Link>
       <h1 className="page__title">{t(tender ? 'tenders.edit' : 'tenders.create')}</h1>
       <p className="page__lead">{t('tenders.draftHint')}</p>
-      <form className="tender-form" noValidate onSubmit={(event) => { void save(event) }}>
+      <form ref={form} className="tender-form" noValidate onSubmit={(event) => { void save(event) }}>
+        <TenderReadiness ready={ready} actions={{ en: translationAction('en'), ar: translationAction('ar'),
+          deadline: <button className="btn btn--secondary" type="button" disabled={saving} onClick={() => focusField('deadline')}>
+            {t('tenders.readiness.setDeadline')}
+          </button>,
+        }} />
         <div className="tender-translations">
-          {languages.map((language) => (
+          {tenderLanguages.map((language) => (
             <fieldset key={language} className="tender-fieldset" disabled={saving}>
               <legend>{t(`tenders.languages.${language}`)}</legend>
-              <div className="form-field">
-                <label className="form-field__label" htmlFor={`tender-title-${language}`}>{t(`tenders.titleLabel.${language}`)}</label>
-                <input id={`tender-title-${language}`} className="form-field__input" lang={language} dir={direction(language)}
-                  maxLength={maxTitleLength} value={text[language].title}
-                  onChange={(event) => changeText(language, 'title', event.target.value)} />
-              </div>
-              <div className="form-field">
-                <label className="form-field__label" htmlFor={`tender-description-${language}`}>{t(`tenders.descriptionLabel.${language}`)}</label>
-                <textarea id={`tender-description-${language}`} className="form-field__input" lang={language} dir={direction(language)}
-                  rows={5} value={text[language].description} onChange={(event) => changeText(language, 'description', event.target.value)} />
-              </div>
+              {textFields.map((field) => {
+                const name = `${language}-${field}` as const
+                const id = `${formId}-${name}`
+                const error = errors[name]
+                const inputProps = { id, name, className: 'form-field__input', lang: language, dir: direction(language),
+                  value: text[language][field], 'aria-invalid': error ? true : undefined,
+                  'aria-describedby': error ? `${id}-error` : undefined,
+                  onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => changeText(language, field, event.target.value),
+                }
+                return (
+                  <div className="form-field" key={field}>
+                    <label className="form-field__label" htmlFor={id}>{t(`tenders.${field}Label.${language}`)}</label>
+                    {field === 'title' ? <input {...inputProps} maxLength={maxTenderTitleLength} /> : <textarea {...inputProps} rows={5} />}
+                    <TenderFieldError id={`${id}-error`} error={error} />
+                  </div>
+                )
+              })}
             </fieldset>
           ))}
         </div>
-        <DeadlineField value={deadline} onChange={setDeadline} disabled={saving} />
-        {message ? <p className="form-card__error" role="alert">{t(`tenders.${message}`)}</p> : null}
+        <DeadlineField value={deadline} onChange={changeDeadline} disabled={saving} error={errors.deadline} />
+        {unchanged ? <p className="tender-hint" role="status">{t('tenders.nothingToSave')}</p> : null}
         {error ? <TenderError error={error} action="saveFailed" /> : null}
         <div className="tender-actions">
           <button type="submit" className="btn btn--primary" disabled={saving}>

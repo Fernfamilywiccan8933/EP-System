@@ -1,8 +1,9 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../../api/httpClient'
-import type { TenderStatus } from '../../api/tenderApi'
+import type { TenderLanguage, TenderStatus } from '../../api/tenderApi'
 import { direction, languageFor, localDateInput } from './tenderPresentation'
+import { maxTenderTitleLength, tenderLanguages } from './tenderValidation'
 
 export function TenderError({ error, retry, action = 'loadFailed' }: {
   error: unknown
@@ -39,10 +40,42 @@ export function TenderDate({ value }: { value: string }) {
   return <time dateTime={value} dir={direction(locale)}>{formatted}</time>
 }
 
-export function DeadlineField({ value, onChange, disabled }: {
+type ReadinessItem = TenderLanguage | 'deadline'
+
+export function TenderReadiness({ ready, actions }: {
+  ready: Record<ReadinessItem, boolean>
+  actions?: Partial<Record<ReadinessItem, ReactNode>>
+}) {
+  const { t } = useTranslation()
+  const headingId = useId()
+  return (
+    <section className="tender-readiness" aria-labelledby={headingId}>
+      <h2 id={headingId}>{t('tenders.readiness.heading')}</h2>
+      <ul className="tender-readiness__list">
+        {([...tenderLanguages, 'deadline'] as const).map((item) => (
+          <li className="tender-readiness__item" key={item}>
+            <span className="tender-readiness__label">{t(item === 'deadline' ? 'tenders.deadline' : `tenders.languages.${item}`)}</span>
+            <span className={`tender-readiness__status${ready[item] ? ' tender-readiness__status--ready' : ''}`}>
+              {t(ready[item] ? 'tenders.readiness.ready' : 'tenders.readiness.incomplete')}
+            </span>
+            {!ready[item] ? actions?.[item] : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export function TenderFieldError({ id, error }: { id: string; error?: string }) {
+  const { t } = useTranslation()
+  return error ? <p id={id} className="form-card__error tender-field-error">{t(`tenders.${error}`, { limit: maxTenderTitleLength })}</p> : null
+}
+
+export function DeadlineField({ value, onChange, disabled, error }: {
   value: string
   onChange: (value: string) => void
   disabled: boolean
+  error?: string
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -50,8 +83,10 @@ export function DeadlineField({ value, onChange, disabled }: {
   return (
     <div className="form-field tender-deadline">
       <label className="form-field__label" htmlFor={id}>{t('tenders.deadline')}</label>
-      <input id={id} type="datetime-local" dir="ltr" className="form-field__input" required
-        value={value} onChange={(event) => onChange(event.target.value)} aria-describedby={`${id}-zone`} disabled={disabled} />
+      <input id={id} name="deadline" type="datetime-local" dir="ltr" className="form-field__input" required
+        value={value} onChange={(event) => onChange(event.target.value)} aria-invalid={error ? true : undefined}
+        aria-describedby={error ? `${id}-zone ${id}-error` : `${id}-zone`} disabled={disabled} />
+      <TenderFieldError id={`${id}-error`} error={error} />
       <p id={`${id}-zone`} className="tender-hint">{t('tenders.timeZone', { zone: timeZone })}</p>
       <div className="tender-actions">
         {[2, 4].map((hours) => (

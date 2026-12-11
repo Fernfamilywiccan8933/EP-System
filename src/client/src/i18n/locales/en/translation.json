@@ -65,17 +65,30 @@
       "4": "In 4 hours"
     },
     "futureDeadline": "Choose a valid submission deadline in the future.",
-    "translationRequired": "Add at least one translation.",
-    "completeTranslation": "Enter a title and description for each language you use.",
+    "translationRequired": "Enter a title and description in at least one language.",
+    "titleRequired": "Enter a title for this language.",
+    "titleTooLong": "Use {{limit}} characters or fewer for the title.",
+    "titleRejected": "Check the title and use {{limit}} characters or fewer.",
+    "descriptionRequired": "Enter a description for this language.",
+    "readiness": {
+      "heading": "Draft readiness",
+      "ready": "Ready",
+      "incomplete": "Needs attention",
+      "add": { "en": "Add English content", "ar": "Add Arabic content" },
+      "setDeadline": "Set deadline"
+    },
     "nothingToSave": "Make a change before saving the draft.",
     "status": {
       "Draft": "Draft",
       "Published": "Published"
     },
-    "publication": "Publication",
+    "publication": "Review publication",
+    "activeOrganization": "Active organization",
+    "reviewTimeZone": "Time zone",
     "publish": "Publish tender",
     "publishHint": "Publishing makes this tender visible to eligible suppliers and locks the draft for editing.",
     "bothToPublish": "Add English and Arabic content before publishing.",
+    "askDraftEditor": "Ask the draft editor to add the missing content before publishing.",
     "publishedSuccess": "Tender published.",
     "publishedAt": "Published on",
     "untitled": "Untitled tender",

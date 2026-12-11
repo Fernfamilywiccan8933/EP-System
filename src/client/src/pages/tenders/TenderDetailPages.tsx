@@ -1,14 +1,17 @@
-import { useCallback, useState, type FormEvent } from 'react'
+import { useCallback, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router-dom'
 import { Permissions } from '../../api/permissions'
-import { getEntityTender, getSupplierTender, publishTender, type EntityTender } from '../../api/tenderApi'
+import { getEntityTender, getSupplierTender, publishTender, type EntityTender, type TenderLanguage } from '../../api/tenderApi'
 import { useAuth } from '../../auth/AuthContext'
 import { ForbiddenPanel } from '../../components/ForbiddenPanel'
 import { LoadingPanel } from '../../components/LoadingPanel'
 import { TenderDraftForm } from './TenderDraftForm'
-import { DeadlineField, TenderDate, TenderError, TenderStatusBadge } from './TenderElements'
+import { DeadlineField, TenderDate, TenderError, TenderReadiness, TenderStatusBadge } from './TenderElements'
 import { direction, languageFor, localDateInput, translated, validFutureDeadline } from './tenderPresentation'
+import { tenderApiFieldErrors, translationReady } from './tenderValidation'
+import { useTenderClock } from './useTenderClock'
+import { useTenderFieldFeedback } from './useTenderFieldFeedback'
 import { useTenderRequest } from './useTenderRequest'
 
 export function NewEntityTenderPage() {
@@ -41,7 +44,21 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
   const [published, setPublished] = useState(false)
   const locale = languageFor(i18n.language)
   const title = translated(tender.translations, locale)
-  const canPublish = tender.status === 'Draft' && hasPermission(Permissions.entityTendersPublish)
+  const isDraft = tender.status === 'Draft'
+  const now = useTenderClock(isDraft)
+  const canPublish = isDraft && hasPermission(Permissions.entityTendersPublish)
+  const ready = {
+    en: translationReady(tender.translations.find((translation) => translation.language === 'en')),
+    ar: translationReady(tender.translations.find((translation) => translation.language === 'ar')),
+    deadline: Date.parse(tender.submissionDeadlineUtc) > now,
+  }
+  const canReviewPublication = canPublish && ready.en && ready.ar
+
+  function addTranslation(language: TenderLanguage) {
+    return <Link className="btn btn--secondary tender-button-link" to={`/entity/tenders/${tender.id}/edit?language=${language}`}>
+      {t(`tenders.readiness.add.${language}`)}
+    </Link>
+  }
 
   return (
     <section className="page tender-page">
@@ -56,6 +73,9 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
         {tender.canEdit ? <Link className="btn btn--secondary tender-button-link" to={`/entity/tenders/${tender.id}/edit`}>{t('tenders.edit')}</Link> : null}
       </header>
       {published ? <p className="tender-success" role="status">{t('tenders.publishedSuccess')}</p> : null}
+      {isDraft && !canReviewPublication ? (
+        <TenderReadiness ready={ready} actions={tender.canEdit ? { en: addTranslation('en'), ar: addTranslation('ar') } : undefined} />
+      ) : null}
       <TenderDates deadline={tender.submissionDeadlineUtc} published={tender.publishedAtUtc} />
       <div className="tender-translations">
         {tender.translations.map((translation) => (
@@ -68,24 +88,32 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
           </article>
         ))}
       </div>
-      {canPublish ? (
-        tender.translations.length === 2 ? <PublishForm entityId={entityId} tender={tender}
-          onPublished={(result) => { setTender(result); setPublished(true) }} />
-          : <p className="tender-hint">{t('tenders.bothToPublish')}</p>
-      ) : null}
+      {canReviewPublication ? <PublishForm entityId={entityId} tender={tender} now={now}
+        onPublished={(result) => { setTender(result); setPublished(true) }} />
+        : canPublish ? <p className="tender-hint">{t(tender.canEdit ? 'tenders.bothToPublish' : 'tenders.askDraftEditor')}</p> : null}
     </section>
   )
 }
 
-function PublishForm({ entityId, tender, onPublished }: {
-  entityId: string; tender: EntityTender; onPublished: (published: EntityTender) => void
+function PublishForm({ entityId, tender, now, onPublished }: {
+  entityId: string; tender: EntityTender; now: number; onPublished: (published: EntityTender) => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { entityMemberships } = useAuth()
+  const headingId = useId()
+  const lockMessageId = useId()
+  const { errors, form, showErrors, clearError } = useTenderFieldFeedback()
   const original = localDateInput(new Date(tender.submissionDeadlineUtc))
   const [deadline, setDeadline] = useState(original)
   const [publishing, setPublishing] = useState(false)
-  const [invalidDeadline, setInvalidDeadline] = useState(false)
   const [error, setError] = useState<unknown>(null)
+  const entity = entityMemberships.find((membership) => membership.governmentEntityId === entityId)
+  const organization = languageFor(i18n.language) === 'ar'
+    ? entity?.nameAr || entity?.nameEn || entityId
+    : entity?.nameEn || entity?.nameAr || entityId
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const deadlineForReview = deadline === original ? tender.submissionDeadlineUtc : validFutureDeadline(deadline, now)
+  const deadlineReady = Boolean(!errors.deadline && deadlineForReview && Date.parse(deadlineForReview) > now)
 
   async function publish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -94,29 +122,40 @@ function PublishForm({ entityId, tender, onPublished }: {
     const changed = deadline !== original
     const replacement = changed ? validFutureDeadline(deadline) : undefined
     if (changed ? !replacement : Date.parse(tender.submissionDeadlineUtc) <= Date.now()) {
-      setInvalidDeadline(true)
+      showErrors({ deadline: 'futureDeadline' })
       return
     }
 
-    setInvalidDeadline(false)
+    showErrors({})
     setPublishing(true)
     try {
       onPublished(await publishTender(entityId, tender.id, replacement))
     } catch (failure) {
-      setError(failure)
+      const invalid = tenderApiFieldErrors(failure)
+      if (invalid.deadline) showErrors(invalid)
+      else setError(failure)
     } finally {
       setPublishing(false)
     }
   }
 
   return (
-    <form className="tender-form tender-panel" noValidate onSubmit={(event) => { void publish(event) }}>
-      <h2>{t('tenders.publication')}</h2>
-      <p className="tender-hint">{t('tenders.publishHint')}</p>
-      <DeadlineField value={deadline} onChange={setDeadline} disabled={publishing} />
-      {invalidDeadline ? <p role="alert" className="form-card__error">{t('tenders.futureDeadline')}</p> : null}
+    <form ref={form} className="tender-form tender-panel" aria-labelledby={headingId} noValidate onSubmit={(event) => { void publish(event) }}>
+      <h2 id={headingId}>{t('tenders.publication')}</h2>
+      <TenderReadiness ready={{ en: true, ar: true, deadline: deadlineReady }} />
+      <DeadlineField value={deadline} onChange={(value) => { setDeadline(value); clearError('deadline') }}
+        disabled={publishing} error={errors.deadline} />
+      <dl className="tender-review">
+        <div><dt>{t('tenders.activeOrganization')}</dt><dd><bdi>{organization}</bdi></dd></div>
+        <div>
+          <dt>{t('tenders.deadline')}</dt>
+          <dd>{deadlineForReview ? <TenderDate value={deadlineForReview} /> : t('tenders.readiness.incomplete')}</dd>
+        </div>
+        <div><dt>{t('tenders.reviewTimeZone')}</dt><dd><bdi>{timeZone}</bdi></dd></div>
+      </dl>
+      <p id={lockMessageId} className="tender-hint">{t('tenders.publishHint')}</p>
       {error ? <TenderError error={error} action="publishFailed" /> : null}
-      <div><button type="submit" className="btn btn--primary" disabled={publishing}>
+      <div><button type="submit" className="btn btn--primary" aria-describedby={lockMessageId} disabled={publishing}>
         {publishing ? t('common.loading') : t('tenders.publish')}
       </button></div>
     </form>

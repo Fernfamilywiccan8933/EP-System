@@ -16,9 +16,9 @@ export function localDateInput(date: Date): string {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 
-export function validFutureDeadline(local: string): string | undefined {
+export function validFutureDeadline(local: string, now = Date.now()): string | undefined {
   const date = new Date(local)
-  return Number.isFinite(date.getTime()) && date.getTime() > Date.now() && localDateInput(date) === local
+  return Number.isFinite(date.getTime()) && date.getTime() > now && localDateInput(date) === local
     ? date.toISOString()
     : undefined
 }

@@ -81,3 +81,34 @@
 .tender-dates dt { font-size: 0.86rem; color: #4a5568; }
 .tender-dates dd { margin: 0; font-weight: 600; }
 .tender-state .btn { margin-block-start: 0.75rem; }
+
+.tender-readiness { display: grid; gap: 0.65rem; }
+.tender-readiness h2 { margin: 0; font-size: 1.05rem; }
+.tender-readiness__list, .tender-review {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.65rem;
+  padding: 0;
+  margin: 0;
+}
+
+.tender-readiness__list { list-style: none; }
+.tender-readiness__item, .tender-review > div {
+  display: grid;
+  justify-items: start;
+  align-content: start;
+  min-inline-size: 0;
+  gap: 0.35rem;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid #c5cdd9;
+  border-radius: 0.375rem;
+  background: #f4f6f9;
+}
+
+.tender-readiness__label, .tender-review dt { font-weight: 600; }
+.tender-readiness__status { color: #763906; font-size: 0.88rem; }
+.tender-readiness__status--ready { color: #165638; }
+.tender-readiness__item .btn { padding-block: 0.3rem; white-space: normal; }
+.tender-review dd { margin: 0; overflow-wrap: anywhere; }
+.tender-form .form-field__input[aria-invalid='true'] { border-color: #9b1c1c; }
+.tender-field-error { overflow-wrap: anywhere; }
