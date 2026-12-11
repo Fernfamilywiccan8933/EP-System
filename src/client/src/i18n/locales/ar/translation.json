@@ -109,10 +109,20 @@
   },
   "home": {
     "welcome": "مرحباً",
-    "signedInAs": "تم تسجيل الدخول باسم {{email}}."
+    "availableActions": "الإجراءات المتاحة",
+    "noActions": "لا توجد إجراءات متاحة لك.",
+    "actions": {
+      "entityTenders": "عرض المناقصات الحكومية",
+      "supplierTenders": "تصفح المناقصات المنشورة",
+      "platformEntities": "إدارة الجهات الحكومية",
+      "crossEntityGrants": "إدارة الصلاحيات بين الجهات",
+      "entityMemberships": "إدارة عضويات الجهة",
+      "supplierMemberships": "إدارة عضويات المورد",
+      "platformAudit": "عرض سجل التدقيق"
+    }
   },
   "context": {
-    "title": "اختر سياق العمل",
+    "chooseOrganization": "اختيار جهة العمل",
     "description": "اختر جهة حكومية أو منظمة موردين لهذه الجلسة.",
     "entitiesHeading": "الجهات الحكومية",
     "suppliersHeading": "منظمات الموردين",
@@ -120,15 +130,17 @@
     "selectSupplier": "استخدم هذا المورد",
     "switchFailed": "تعذر تبديل السياق.",
     "noMemberships": "لا توجد عضويات جهة أو مورد للاختيار.",
-    "alreadyActive": "يوجد سياق نشط. يمكنك التبديل إلى عضوية أخرى أدناه.",
-    "noneSelected": "لم يُحدد سياق",
+    "currentOrganization": "جهة العمل الحالية",
+    "changeActiveOrganization": "{{organization}}. تغيير جهة العمل",
+    "selectOrganizationNamed": "{{action}}: {{name}}",
+    "switching": "جارٍ التبديل إلى {{name}}…",
+    "noneSelected": "لم تُحدَّد جهة عمل",
     "platformOnly": "نطاق المنصة",
     "badgeEntity": "الجهة الحكومية النشطة",
     "badgeSupplier": "منظمة المورد النشطة",
     "activeEntity": "الجهة: {{name}}",
     "activeSupplier": "المورد: {{name}}",
-    "promptBanner": "حدد سياق عمل لاستخدام ميزات نطاق الجهة.",
-    "openPicker": "فتح محدد السياق"
+    "promptBanner": "اختر جهة العمل لعرض الإجراءات المتاحة فيها."
   },
   "adminActions": {
     "saveChanges": "حفظ التغييرات",

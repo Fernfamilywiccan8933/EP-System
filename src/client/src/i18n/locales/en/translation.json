@@ -109,10 +109,20 @@
   },
   "home": {
     "welcome": "Welcome",
-    "signedInAs": "Signed in as {{email}}."
+    "availableActions": "Available actions",
+    "noActions": "You have no available actions.",
+    "actions": {
+      "entityTenders": "View government tenders",
+      "supplierTenders": "Browse published tenders",
+      "platformEntities": "Manage government entities",
+      "crossEntityGrants": "Manage cross-entity grants",
+      "entityMemberships": "Manage entity memberships",
+      "supplierMemberships": "Manage supplier memberships",
+      "platformAudit": "View audit log"
+    }
   },
   "context": {
-    "title": "Select working context",
+    "chooseOrganization": "Choose organization",
     "description": "Choose a government entity or supplier organization for this session.",
     "entitiesHeading": "Government entities",
     "suppliersHeading": "Supplier organizations",
@@ -120,15 +130,17 @@
     "selectSupplier": "Use this supplier",
     "switchFailed": "Could not switch context.",
     "noMemberships": "You have no entity or supplier memberships to select.",
-    "alreadyActive": "A context is already active. You may switch to another membership below.",
-    "noneSelected": "No context selected",
+    "currentOrganization": "Current organization",
+    "changeActiveOrganization": "{{organization}}. Change organization",
+    "selectOrganizationNamed": "{{action}}: {{name}}",
+    "switching": "Switching to {{name}}…",
+    "noneSelected": "No organization selected",
     "platformOnly": "Platform scope",
     "badgeEntity": "Active government entity",
     "badgeSupplier": "Active supplier organization",
     "activeEntity": "Entity: {{name}}",
     "activeSupplier": "Supplier: {{name}}",
-    "promptBanner": "Select a working context to use entity-scoped features.",
-    "openPicker": "Open context picker"
+    "promptBanner": "Choose an organization to see the actions available there."
   },
   "adminActions": {
     "saveChanges": "Save changes",

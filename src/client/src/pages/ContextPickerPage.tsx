@@ -1,129 +1,98 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { ApiError } from '../api/httpClient'
 import { useAuth } from '../auth/AuthContext'
+import { entityOption, supplierOption, useActiveOrganization, type OrganizationOption } from '../auth/organizations'
 
 export function ContextPickerPage() {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
-  const {
-    entityMemberships,
-    supplierMemberships,
-    switchEntity,
-    switchSupplier,
-    user,
-  } = useAuth()
+  const heading = useRef<HTMLHeadingElement>(null)
+  const { entityMemberships, supplierMemberships, switchEntity, switchSupplier } = useAuth()
+  const active = useActiveOrganization(i18n.language)
   const [error, setError] = useState<string | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const [pending, setPending] = useState<OrganizationOption | null>(null)
+  const groups = [
+    {
+      heading: 'context.entitiesHeading',
+      options: entityMemberships.map((membership) => entityOption(membership, i18n.language)),
+    },
+    {
+      heading: 'context.suppliersHeading',
+      options: supplierMemberships.map((membership) => supplierOption(membership, i18n.language)),
+    },
+  ].filter((group) => group.options.length > 0)
 
-  const entityLabel = (nameEn: string, nameAr: string) =>
-    i18n.language === 'ar' ? nameAr || nameEn : nameEn || nameAr
+  useEffect(() => {
+    heading.current?.focus()
+  }, [])
 
-  const handleEntity = async (governmentEntityId: string) => {
+  const selectOrganization = async (option: OrganizationOption) => {
+    if (pending) return
     setError(null)
-    setBusyId(governmentEntityId)
+    setPending(option)
     try {
-      await switchEntity(governmentEntityId)
-      navigate('/', { replace: true })
+      const switchContext = option.kind === 'entity' ? switchEntity : switchSupplier
+      await switchContext(option.id)
+      navigate('/', { replace: true, state: { organizationChanged: true } })
     } catch (err) {
       setError(err instanceof ApiError ? err.message : t('context.switchFailed'))
     } finally {
-      setBusyId(null)
-    }
-  }
-
-  const handleSupplier = async (supplierId: string) => {
-    setError(null)
-    setBusyId(supplierId)
-    try {
-      await switchSupplier(supplierId)
-      navigate('/', { replace: true })
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('context.switchFailed'))
-    } finally {
-      setBusyId(null)
+      setPending(null)
     }
   }
 
   return (
     <section className="page">
-      <h1 className="page__title">{t('context.title')}</h1>
+      <h1 ref={heading} tabIndex={-1} className="page__title">{t('context.chooseOrganization')}</h1>
       <p className="page__lead">{t('context.description')}</p>
 
-      {user?.activeGovernmentEntityId || user?.supplierOrganizationId ? (
-        <p className="page__meta">{t('context.alreadyActive')}</p>
-      ) : null}
+      {error && <p className="form-card__error" role="alert">{error}</p>}
+      <p className="page__meta picker-progress" role="status">
+        {pending ? t('context.switching', { name: pending.name }) : ''}
+      </p>
 
-      {error ? (
-        <p className="form-card__error" role="alert">
-          {error}
-        </p>
-      ) : null}
-
-      {entityMemberships.length > 0 ? (
-        <div className="picker-section">
-          <h2 className="picker-section__title">{t('context.entitiesHeading')}</h2>
-          <ul className="picker-list">
-            {entityMemberships.map((membership) => (
-              <li key={membership.membershipId} className="picker-list__item">
-                <div>
-                  <p className="picker-list__primary">
-                    {entityLabel(membership.nameEn, membership.nameAr)}
-                  </p>
-                  <p className="picker-list__secondary">
-                    {membership.entityCode} · {membership.status}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  disabled={busyId !== null}
-                  onClick={() => void handleEntity(membership.governmentEntityId)}
+      {groups.map((group) => (
+        <section className="picker-section" key={group.heading}>
+          <h2 className="picker-section__title">{t(group.heading)}</h2>
+          <ul className="picker-list" role="list">
+            {group.options.map((option) => {
+              const current = active?.kind === option.kind && active.id === option.id
+              const action = t(option.kind === 'entity' ? 'context.selectEntity' : 'context.selectSupplier')
+              return (
+                <li
+                  key={option.membershipId}
+                  className={current ? 'picker-list__item picker-list__item--current' : 'picker-list__item'}
+                  aria-current={current ? 'true' : undefined}
                 >
-                  {busyId === membership.governmentEntityId
-                    ? t('common.loading')
-                    : t('context.selectEntity')}
-                </button>
-              </li>
-            ))}
+                  <div className="picker-list__details">
+                    <p className="picker-list__primary"><bdi>{option.name}</bdi></p>
+                    <p className="picker-list__secondary">
+                      <bdi>{option.code}</bdi> · {t(`adminActions.status.${option.status}`, { defaultValue: option.status })}
+                    </p>
+                  </div>
+                  {current ? (
+                    <span className="picker-list__current">{t('context.currentOrganization')}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn--secondary"
+                      aria-label={t('context.selectOrganizationNamed', { action, name: option.name })}
+                      disabled={pending !== null}
+                      onClick={() => void selectOrganization(option)}
+                    >
+                      {action}
+                    </button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
-        </div>
-      ) : null}
+        </section>
+      ))}
 
-      {supplierMemberships.length > 0 ? (
-        <div className="picker-section">
-          <h2 className="picker-section__title">{t('context.suppliersHeading')}</h2>
-          <ul className="picker-list">
-            {supplierMemberships.map((membership) => (
-              <li key={membership.membershipId} className="picker-list__item">
-                <div>
-                  <p className="picker-list__primary">
-                    {entityLabel(membership.legalName, membership.legalNameAr ?? '')}
-                  </p>
-                  <p className="picker-list__secondary">
-                    {membership.supplierCode} · {membership.status}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn--primary"
-                  disabled={busyId !== null}
-                  onClick={() => void handleSupplier(membership.supplierId)}
-                >
-                  {busyId === membership.supplierId
-                    ? t('common.loading')
-                    : t('context.selectSupplier')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
-      {entityMemberships.length === 0 && supplierMemberships.length === 0 ? (
-        <p className="page__meta">{t('context.noMemberships')}</p>
-      ) : null}
+      {groups.length === 0 && <p className="page__meta">{t('context.noMemberships')}</p>}
     </section>
   )
 }

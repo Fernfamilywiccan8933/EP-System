@@ -1,8 +1,8 @@
 import { useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { NavLink, Outlet } from 'react-router-dom'
-import { canAccessPlatformEntities, Permissions } from '../api/permissions'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { workspaceActions } from '../auth/workspaceActions'
 import { ContextBadge } from './ContextBadge'
 import { LanguageSwitcher } from './LanguageSwitcher'
 import { UserMenu } from './UserMenu'
@@ -14,21 +14,9 @@ function navClassName({ isActive }: { isActive: boolean }): string {
 export function AppShell() {
   const { t } = useTranslation()
   const main = useRef<HTMLElement>(null)
-  const { capabilities, hasPermission, needsContextSelection } = useAuth()
-
-  const permissions = capabilities?.permissions ?? []
-  const showPlatformEntities = canAccessPlatformEntities(permissions)
-  const showGrants = hasPermission(Permissions.platformCrossEntityGrantManage)
-  const showEntityAdmin =
-    hasPermission(Permissions.entityUsersManage) &&
-    Boolean(capabilities?.activeGovernmentEntityId)
-  const showSupplierAdmin =
-    hasPermission(Permissions.supplierUsersManage) &&
-    Boolean(capabilities?.supplierOrganizationId)
-  const showPlatformAudit = hasPermission(Permissions.platformAuditRead)
-  const showEntityTenders = Boolean(capabilities?.activeGovernmentEntityId) &&
-    (hasPermission(Permissions.entityTendersCreate) || hasPermission(Permissions.entityTendersPublish))
-  const showSupplierTenders = Boolean(capabilities?.supplierOrganizationId) && hasPermission(Permissions.supplierTendersViewPublished)
+  const { capabilities, needsContextSelection } = useAuth()
+  const { links } = workspaceActions(capabilities)
+  const { pathname } = useLocation()
 
   return (
     <div className="shell">
@@ -49,10 +37,10 @@ export function AppShell() {
         </div>
       </header>
 
-      {needsContextSelection ? (
+      {needsContextSelection && pathname !== '/' && pathname !== '/context' ? (
         <p className="shell__notice" role="status">
           {t('context.promptBanner')}{' '}
-          <NavLink to="/context">{t('context.openPicker')}</NavLink>
+          <NavLink to="/context">{t('context.chooseOrganization')}</NavLink>
         </p>
       ) : null}
 
@@ -69,43 +57,11 @@ export function AppShell() {
                 {t('nav.context')}
               </NavLink>
             </li>
-            {showEntityTenders ? <li><NavLink to="/entity/tenders" className={navClassName}>{t('nav.entityTenders')}</NavLink></li> : null}
-            {showSupplierTenders ? <li><NavLink to="/supplier/tenders" className={navClassName}>{t('nav.supplierTenders')}</NavLink></li> : null}
-            {showPlatformEntities ? (
-              <li>
-                <NavLink to="/platform/entities" className={navClassName}>
-                  {t('nav.platformEntities')}
-                </NavLink>
+            {links.map((link) => (
+              <li key={link.to}>
+                <NavLink to={link.to} className={navClassName}>{t(link.navLabel)}</NavLink>
               </li>
-            ) : null}
-            {showGrants ? (
-              <li>
-                <NavLink to="/platform/grants" className={navClassName}>
-                  {t('nav.crossEntityGrants')}
-                </NavLink>
-              </li>
-            ) : null}
-            {showEntityAdmin ? (
-              <li>
-                <NavLink to="/entity/memberships" className={navClassName}>
-                  {t('nav.entityMemberships')}
-                </NavLink>
-              </li>
-            ) : null}
-            {showSupplierAdmin ? (
-              <li>
-                <NavLink to="/supplier/memberships" className={navClassName}>
-                  {t('nav.supplierMemberships')}
-                </NavLink>
-              </li>
-            ) : null}
-            {showPlatformAudit ? (
-              <li>
-                <NavLink to="/platform/audit" className={navClassName}>
-                  {t('nav.platformAudit')}
-                </NavLink>
-              </li>
-            ) : null}
+            ))}
           </ul>
         </nav>
 

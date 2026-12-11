@@ -1,46 +1,33 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { useActiveOrganization } from '../auth/organizations'
 
 export function ContextBadge() {
   const { t, i18n } = useTranslation()
-  const { user, entityMemberships, supplierMemberships } = useAuth()
+  const { user, needsContextSelection } = useAuth()
+  const organization = useActiveOrganization(i18n.language)
 
   if (!user) {
     return null
   }
 
-  if (user.activeGovernmentEntityId) {
-    const entity = entityMemberships.find(
-      (item) => item.governmentEntityId === user.activeGovernmentEntityId,
-    )
-    const name =
-      i18n.language === 'ar'
-        ? (entity?.nameAr ?? entity?.nameEn)
-        : (entity?.nameEn ?? entity?.nameAr)
+  if (organization) {
+    const label = t(organization.kind === 'entity' ? 'context.activeEntity' : 'context.activeSupplier', {
+      name: organization.name,
+    })
     return (
-      <span className="context-badge" title={t('context.badgeEntity')}>
-        {t('context.activeEntity', { name: name ?? user.activeGovernmentEntityId })}
-      </span>
+      <Link
+        className="context-badge context-badge--link"
+        to="/context"
+        aria-label={t('context.changeActiveOrganization', { organization: label })}
+      >
+        {label}
+      </Link>
     )
   }
 
-  if (user.supplierOrganizationId) {
-    const supplier = supplierMemberships.find(
-      (item) => item.supplierId === user.supplierOrganizationId,
-    )
-    const name =
-      i18n.language === 'ar'
-        ? (supplier?.legalNameAr ?? supplier?.legalName)
-        : (supplier?.legalName ?? supplier?.legalNameAr)
-    return (
-      <span className="context-badge" title={t('context.badgeSupplier')}>
-        {t('context.activeSupplier', { name: name ?? user.supplierOrganizationId })}
-      </span>
-    )
-  }
-
-  if (entityMemberships.length > 0 || supplierMemberships.length > 0) {
+  if (needsContextSelection) {
     return (
       <Link className="context-badge context-badge--link" to="/context">
         {t('context.noneSelected')}
