@@ -13,7 +13,14 @@
     "loading": "Loading…",
     "actions": "Actions",
     "forbiddenTitle": "Access denied",
-    "forbiddenBody": "You do not have permission to view this page."
+    "forbiddenBody": "You do not have permission to view this page.",
+    "retry": "Try again",
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "page": "Page {{page}}",
+      "pageOf": "Page {{page}} of {{total}}"
+    }
   },
   "auth": {
     "email": "Email",
@@ -96,16 +103,25 @@
     "descriptionHeading": "Tender description",
     "emptyEntity": "No tenders are available in this entity.",
     "emptySupplier": "No published tenders are available to this supplier organization.",
+    "emptyPage": "There are no tenders on this page.",
+    "filters": {
+      "title": "Filter tenders",
+      "status": "Tender status",
+      "allStatuses": "All statuses",
+      "issuer": "Issuing entity",
+      "allIssuers": "All issuing entities",
+      "unavailableIssuer": "Unavailable issuing entity",
+      "issuersFailed": "Could not load issuing entities.",
+      "closingDate": "Closing date",
+      "clear": "Clear filters",
+      "empty": "No tenders match these filters."
+    },
     "notFound": "This tender is unavailable.",
     "changed": "The tender could not be changed. Reopen it to check its status and deadline.",
     "loadFailed": "Could not load tenders.",
     "saveFailed": "Could not save the draft.",
     "publishFailed": "Could not publish the tender.",
-    "retry": "Try again",
-    "pagination": "Tender pages",
-    "previous": "Previous",
-    "next": "Next",
-    "pageNumber": "Page {{page}}"
+    "pagination": "Tender pages"
   },
   "home": {
     "welcome": "Welcome",
@@ -194,7 +210,8 @@
       "loadFailed": "Could not load audit records.",
       "occurredAt": "Occurred (UTC)",
       "action": "Action",
-      "resource": "Resource"
+      "resource": "Resource",
+      "pagination": "Audit log pages"
     }
   },
   "entity": {

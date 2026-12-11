@@ -14,7 +14,7 @@ const supplierId = '81438d39-a7af-4688-92f4-90a25d33c5aa'
 const entityApi = `/api/entities/${entityId}/tenders`
 const supplierApi = `/api/supplier/organizations/${supplierId}/tenders`
 
-function renderApp(path: string, supplier: boolean, api: (path: string, init?: RequestInit) => Response) {
+function renderApp(path: string, supplier: boolean, api: (path: string, init: RequestInit | undefined, query: URLSearchParams) => Response) {
   window.history.replaceState({}, '', path)
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(input.toString(), 'http://localhost')
@@ -34,7 +34,7 @@ function renderApp(path: string, supplier: boolean, api: (path: string, init?: R
         nameEn: 'Education Department', nameAr: 'مديرية التربية', status: 'Active' }])
     }
     if (url.pathname.startsWith('/api/auth/me/')) return Response.json([])
-    return api(url.pathname, init)
+    return api(url.pathname, init, url.searchParams)
   }))
   return render(<I18nextProvider i18n={i18n}><AuthProvider><App /></AuthProvider></I18nextProvider>)
 }
@@ -181,7 +181,7 @@ it('saves an Arabic-only draft and opens the missing English translation directl
   const user = userEvent.setup()
   await changeAppLocale('ar')
   let draft: EntityTender | undefined
-  renderApp('/entity/tenders/new', false, (path, init) => {
+  renderApp('/entity/tenders/new?status=Draft&page=2', false, (path, init) => {
     if (path === entityApi && init?.method === 'POST') {
       const request = JSON.parse(String(init.body)) as TenderDraftRequest
       draft = {
@@ -199,6 +199,8 @@ it('saves an Arabic-only draft and opens the missing English translation directl
   await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
 
   await user.click(await screen.findByRole('link', { name: 'إضافة المحتوى بالإنجليزية' }))
+  expect(new URLSearchParams(window.location.search).get('page')).toBe('2')
+  expect(new URLSearchParams(window.location.search).get('status')).toBe('Draft')
   const title = await screen.findByLabelText('العنوان (بالإنجليزية)')
   await waitFor(() => expect(title).toHaveFocus())
   expect(title).toHaveAttribute('dir', 'ltr')
@@ -214,6 +216,7 @@ it('browses eligible supplier tenders and switches published content between Eng
       { language: 'ar', title: 'معدات مدرسية', description: 'توريد طاولات' }],
   }
   renderApp('/supplier/tenders', true, (path) => {
+    if (path === `${supplierApi}/issuers`) return Response.json([])
     if (path === supplierApi) return Response.json({ items: [{ ...tender, titles: tender.translations }], hasNextPage: false })
     if (path === `${supplierApi}/${tenderId}`) return Response.json(tender)
     return new Response(null, { status: 404 })
@@ -228,4 +231,71 @@ it('browses eligible supplier tenders and switches published content between Eng
   expect(main.getByRole('heading', { level: 1, name: 'معدات مدرسية' })).toHaveAttribute('lang', 'ar')
   expect(main.getByText('توريد طاولات')).toBeInTheDocument()
   expect(main.getByText('مديرية التربية')).toBeInTheDocument()
+})
+
+it('stores government status and page in the URL and restores them from a tender', async () => {
+  const user = userEvent.setup()
+  const published: EntityTender = {
+    id: tenderId, governmentEntityId: entityId, status: 'Published', submissionDeadlineUtc: '2030-01-01T12:00:00Z',
+    publishedAtUtc: '2029-12-01T12:00:00Z',
+    translations: [{ language: 'en', title: 'Published equipment tender', description: 'Equipment detail' }], canEdit: false,
+  }
+  const publishedItem = { ...published, titles: published.translations }
+  const requests: string[] = []
+  renderApp('/entity/tenders?page=2', false, (path, _init, query) => {
+    if (path === `${entityApi}/${tenderId}`) return Response.json(published)
+    if (path !== entityApi) return new Response(null, { status: 404 })
+    requests.push(query.toString())
+    return Response.json({
+      items: query.get('status') === 'Published' ? [publishedItem] : [],
+      hasNextPage: query.get('page') === '1',
+    })
+  })
+
+  expect(await screen.findByText('There are no tenders on this page.')).toBeVisible()
+  await user.selectOptions(screen.getByLabelText('Tender status'), 'Published')
+  expect(await screen.findByRole('link', { name: 'Published equipment tender' })).toBeVisible()
+  expect(requests.at(-1)).toBe('page=1&status=Published')
+  expect(window.location.search).toBe('?status=Published')
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  await user.click(await screen.findByRole('link', { name: 'Published equipment tender' }))
+  const back = await screen.findByRole('link', { name: 'Back to tenders' })
+  expect(back).toHaveAttribute('href', '/entity/tenders?status=Published&page=2')
+  await user.click(back)
+  expect(await screen.findByRole('link', { name: 'Published equipment tender' })).toBeVisible()
+  expect(screen.getByLabelText('Tender status')).toHaveValue('Published')
+  expect(screen.getByText('Page 2')).toBeVisible()
+  expect(requests.at(-1)).toBe('page=2&status=Published')
+})
+
+it('restores supplier filters from the URL and clears them after a no-match result', async () => {
+  const user = userEvent.setup()
+  const closingDate = '2031-03-09'
+  const requests: URLSearchParams[] = []
+  renderApp(`/supplier/tenders?issuingEntityId=${entityId}&closingDate=${closingDate}&page=2`, true, (path, _init, query) => {
+    if (path === `${supplierApi}/issuers`) {
+      return Response.json([{ id: entityId, nameEn: 'Education Department', nameAr: 'مديرية التربية' }])
+    }
+    if (path !== supplierApi) return new Response(null, { status: 404 })
+    requests.push(query)
+    return Response.json({ items: [], hasNextPage: false })
+  })
+
+  await screen.findByRole('option', { name: 'Education Department' })
+  expect(screen.getByLabelText('Issuing entity')).toHaveValue(entityId)
+  const closing = screen.getByLabelText('Closing date')
+  expect(closing).toHaveValue(closingDate)
+  expect(requests.at(-1)?.get('page')).toBe('2')
+  expect(requests.at(-1)?.get('issuingEntityId')).toBe(entityId)
+  expect(requests.at(-1)?.get('closingFromUtc')).toBe(new Date(2031, 2, 9).toISOString())
+  expect(requests.at(-1)?.get('closingBeforeUtc')).toBe(new Date(2031, 2, 10).toISOString())
+
+  fireEvent.change(closing, { target: { value: '2031-03-10' } })
+  expect(await screen.findByText('No tenders match these filters.')).toBeVisible()
+  expect(requests.at(-1)?.get('page')).toBe('1')
+  expect(new URLSearchParams(window.location.search).get('issuingEntityId')).toBe(entityId)
+  await user.click(screen.getByRole('button', { name: 'Clear filters' }))
+  expect(await screen.findByText('No published tenders are available to this supplier organization.')).toBeVisible()
+  expect(window.location.search).toBe('')
+  expect(requests.at(-1)?.toString()).toBe('page=1')
 })

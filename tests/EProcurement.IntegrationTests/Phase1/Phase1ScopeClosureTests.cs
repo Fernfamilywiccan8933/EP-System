@@ -105,6 +105,45 @@ public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
     Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.SendAsync(HttpMethod.Get, "/api/platform/audit-logs", bearer: false)).StatusCode);
   }
 
+  [Fact]
+  public async Task PlatformAudit_SecondPageContainsEntriesBeyondTheFirstFifty()
+  {
+    await fixture.EnsureMigratedAsync();
+    var email = NewEmail();
+    var platformId = await Phase1IntegrationSupport.CreateUserAsync(fixture, email);
+    await Phase1IntegrationSupport.AssignPlatformAdminAsync(fixture, platformId);
+    var prefix = $"audit-pagination-{Guid.NewGuid():N}-";
+    await ExecuteSuperAsync(
+      """
+      INSERT INTO "AuditLogs" ("Id", "OccurredAtUtc", "Action", "ResourceType", "ResourceId")
+      SELECT gen_random_uuid(), statement_timestamp() + ordinal * interval '1 second',
+             @action, 'Test', @prefix || ordinal
+      FROM generate_series(1, 51) AS ordinal;
+      """,
+      ("action", AuditActions.Platform.EntityCreated), ("prefix", prefix));
+
+    var platform = await Phase1IntegrationSupport.CreateSessionAsync(fixture);
+    await platform.LoginAsync(email);
+    using var first = await platform.SendAsync(HttpMethod.Get, "/api/platform/audit-logs?page=1&pageSize=50");
+    Assert.Equal(HttpStatusCode.OK, first.StatusCode);
+    var firstPage = await first.Content.ReadFromJsonAsync<PlatformAuditPageBody>(Phase1IntegrationSupport.JsonOptions);
+    Assert.NotNull(firstPage);
+    Assert.Equal(1, firstPage.Page);
+    Assert.Equal(50, firstPage.PageSize);
+    Assert.Equal(50, firstPage.Items.Count);
+    Assert.True(firstPage.TotalCount >= 51);
+    Assert.DoesNotContain(firstPage.Items, item => item.ResourceId == prefix + "1");
+
+    using var second = await platform.SendAsync(HttpMethod.Get, "/api/platform/audit-logs?page=2&pageSize=50");
+    Assert.Equal(HttpStatusCode.OK, second.StatusCode);
+    var secondPage = await second.Content.ReadFromJsonAsync<PlatformAuditPageBody>(Phase1IntegrationSupport.JsonOptions);
+    Assert.NotNull(secondPage);
+    Assert.Equal(2, secondPage.Page);
+    Assert.Equal(firstPage.TotalCount, secondPage.TotalCount);
+    Assert.Contains(secondPage.Items, item => item.ResourceId == prefix + "1");
+    Assert.Empty(firstPage.Items.Select(item => item.Id).Intersect(secondPage.Items.Select(item => item.Id)));
+  }
+
   private async Task<bool> AuditExistsAsync(string action)
   {
     await using var connection = new NpgsqlConnection(fixture.BootstrapConnectionString);
@@ -195,5 +234,5 @@ public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
 
   private sealed record PlatformAuditPageBody(IReadOnlyList<PlatformAuditItemBody> Items, int Page, int PageSize, int TotalCount);
 
-  private sealed record PlatformAuditItemBody(Guid Id, string Action);
+  private sealed record PlatformAuditItemBody(Guid Id, string Action, string? ResourceId);
 }

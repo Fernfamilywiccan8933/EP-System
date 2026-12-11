@@ -1,5 +1,6 @@
 using EProcurement.Application.Rbac;
 using EProcurement.Application.Tenders;
+using EProcurement.Domain.Tenders;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -13,8 +14,9 @@ public sealed class TendersController(ITenderService tenders) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<TenderPage<TenderListItem>>> List(
-        Guid governmentEntityId, [FromQuery] int page = 1, CancellationToken cancellationToken = default) =>
-        Ok(await tenders.ListAsync(governmentEntityId, page, cancellationToken));
+        Guid governmentEntityId, [FromQuery] int page = 1, [FromQuery] TenderStatus? status = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await tenders.ListAsync(governmentEntityId, page, status, cancellationToken));
 
     [HttpGet("{tenderId:guid}")]
     public async Task<ActionResult<TenderResponse>> Get(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken) =>

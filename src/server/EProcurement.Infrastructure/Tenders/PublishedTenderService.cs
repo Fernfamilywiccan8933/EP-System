@@ -11,9 +11,26 @@ namespace EProcurement.Infrastructure.Tenders;
 public sealed class PublishedTenderService(
     ApplicationDbContext db, ITenantContext tenant, IUnitOfWork unitOfWork, TimeProvider clock) : IPublishedTenderService
 {
-    public async Task<TenderPage<PublishedTenderListItem>> ListAsync(Guid supplierId, int page, CancellationToken cancellationToken)
+    public async Task<TenderPage<PublishedTenderListItem>> ListAsync(
+        Guid supplierId, int page, PublishedTenderFilter filter, CancellationToken cancellationToken)
     {
-        var rows = await EligibleTenders(supplierId)
+        var query = EligibleTenders(supplierId);
+        if (filter.IssuingEntityId is { } entityId)
+        {
+            query = query.Where(item => item.Tender.GovernmentEntityId == entityId);
+        }
+
+        if (filter.ClosingFromUtc?.ToUniversalTime() is { } from)
+        {
+            query = query.Where(item => item.Tender.SubmissionDeadlineUtc >= from);
+        }
+
+        if (filter.ClosingBeforeUtc?.ToUniversalTime() is { } before)
+        {
+            query = query.Where(item => item.Tender.SubmissionDeadlineUtc < before);
+        }
+
+        var rows = await query
             .OrderByDescending(item => item.Tender.PublishedAtUtc).ThenBy(item => item.Tender.Id)
             .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1)
             .Select(item => new PublishedTenderListItem(item.Tender.Id, item.Entity.NameEn, item.Entity.NameAr,
@@ -22,6 +39,12 @@ public sealed class PublishedTenderService(
             .ToListAsync(cancellationToken);
         return TenderPagination.ToPage(rows);
     }
+
+    public async Task<IReadOnlyList<TenderIssuer>> ListIssuersAsync(Guid supplierId, CancellationToken cancellationToken) =>
+        await EligibleTenders(supplierId)
+            .Select(item => new TenderIssuer(item.Entity.Id, item.Entity.NameEn, item.Entity.NameAr))
+            .Distinct()
+            .ToListAsync(cancellationToken);
 
     public async Task<PublishedTenderResponse> GetAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken)
     {

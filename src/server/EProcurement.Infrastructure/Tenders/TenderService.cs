@@ -24,7 +24,8 @@ public sealed class TenderService(
     IValidator<TenderDraftRequest> validator,
     TimeProvider clock) : ITenderService
 {
-    public async Task<TenderPage<TenderListItem>> ListAsync(Guid governmentEntityId, int page, CancellationToken cancellationToken)
+    public async Task<TenderPage<TenderListItem>> ListAsync(
+        Guid governmentEntityId, int page, TenderStatus? status, CancellationToken cancellationToken)
     {
         var actorId = RequireActor(governmentEntityId);
         var canPublish = await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersPublish,
@@ -33,8 +34,14 @@ public sealed class TenderService(
             .Where(permission => permission.Name == PermissionNames.TenderViewInternal && permission.Scope == PermissionScope.Tender)
             .Select(permission => permission.TenderId);
 
-        var rows = await db.Tenders.AsNoTracking()
-            .Where(tender => tender.GovernmentEntityId == governmentEntityId && (canPublish || assigned.Contains(tender.Id)))
+        var query = db.Tenders.AsNoTracking()
+            .Where(tender => tender.GovernmentEntityId == governmentEntityId && (canPublish || assigned.Contains(tender.Id)));
+        if (status is { } selectedStatus)
+        {
+            query = query.Where(tender => tender.Status == selectedStatus);
+        }
+
+        var rows = await query
             .OrderByDescending(tender => tender.CreatedAtUtc).ThenBy(tender => tender.Id)
             .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1)
             .Select(tender => new TenderListItem(tender.Id, tender.Status.ToString(), tender.SubmissionDeadlineUtc,

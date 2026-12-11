@@ -50,7 +50,21 @@
 .tender-list__item p, .tender-hint { margin: 0; color: #4a5568; font-size: 0.9rem; }
 .tender-list__meta { color: #4a5568; font-size: 0.9rem; }
 .tender-list__meta time, .tender-dates dd { color: #1a2332; }
-.tender-pagination { justify-content: end; }
+.tender-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  gap: 0.75rem;
+  min-inline-size: 0;
+  margin: 0;
+}
+
+.tender-filters legend { font-weight: 650; }
+.tender-filters .form-field { flex: 1 1 12rem; max-inline-size: 22rem; min-inline-size: 0; }
+.tender-filters .form-field__input { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; }
+.tender-filters > .btn { margin-top: 1.4rem; }
+.tender-filters > .btn[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
+.tender-page .pagination { margin-block-start: 0; }
 
 .tender-status {
   display: inline-block;

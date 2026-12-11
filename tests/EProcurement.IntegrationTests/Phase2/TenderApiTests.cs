@@ -116,6 +116,39 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     }
 
     [Fact]
+    public async Task GovernmentStatusFilter_AppliesBeforePagination_AndPreservesAssignmentScope()
+    {
+        using var factory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
+        var entity = await CreateEntityAsync(factory);
+        var otherEntity = await CreateEntityAsync(factory);
+        var publisher = await CreateActorAsync(factory, entity, RoleNames.ProcurementOfficer);
+        var unassigned = await CreateActorAsync(factory, entity, RoleNames.TenderCreator);
+        var now = DateTimeOffset.UtcNow;
+        var olderPublished = BuildTender(entity, now.AddMinutes(-2), published: true);
+        await using (var db = CreateDb(fixture.BootstrapConnectionString))
+        {
+            db.Tenders.AddRange(olderPublished, BuildTender(otherEntity, now, published: true));
+            db.Tenders.AddRange(Enumerable.Range(1, 26).Select(_ => BuildTender(entity, now, published: false)));
+            await db.SaveChangesAsync();
+        }
+
+        var path = Tenders(entity);
+        var first = await ReadTenderPageAsync<TenderListItem>(publisher.Session, path);
+        Assert.Equal(25, first.Items.Count);
+        Assert.True(first.HasNextPage);
+        Assert.DoesNotContain(first.Items, item => item.Id == olderPublished.Id);
+
+        var published = await ReadTenderPageAsync<TenderListItem>(publisher.Session, $"{path}?status=Published");
+        Assert.Equal(olderPublished.Id, Assert.Single(published.Items).Id);
+        Assert.False(published.HasNextPage);
+        var drafts = await ReadTenderPageAsync<TenderListItem>(publisher.Session, $"{path}?status=Draft&page=2");
+        Assert.Equal("Draft", Assert.Single(drafts.Items).Status);
+        Assert.False(drafts.HasNextPage);
+        var unassignedPublished = await ReadTenderPageAsync<TenderListItem>(unassigned.Session, $"{path}?status=Published");
+        Assert.Empty(unassignedPublished.Items);
+    }
+
+    [Fact]
     public async Task SupplierCatalog_RequiresPublishedTenderAndCurrentRegistration()
     {
         using var factory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
@@ -124,7 +157,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var expiredEntity = await CreateEntityAsync(factory);
         var inactiveEntity = await CreateEntityAsync(factory);
         var suspendedEntity = await CreateEntityAsync(factory, GovernmentEntityStatus.Suspended);
-        var now = DateTimeOffset.UtcNow;
+        var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeSeconds());
         var allowed = BuildTender(eligibleEntity, now, published: true);
         var hidden = new[]
         {
@@ -197,6 +230,45 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var translationIds = await runtime.TenderTranslations.IgnoreQueryFilters().Select(translation => translation.TenderId).ToListAsync();
         Assert.Equal(new[] { allowed.Id, allowed.Id }, translationIds);
         await uow.CommitAsync();
+
+        var laterIssuer = await CreateEntityAsync(factory);
+        var atUpperBound = BuildTender(eligibleEntity, now.AddMinutes(1), published: true);
+        var sameDateOtherIssuer = BuildTender(laterIssuer, now.AddMinutes(2), published: true, allowed.SubmissionDeadlineUtc);
+        await using (var db = CreateDb(fixture.BootstrapConnectionString))
+        {
+            db.EntitySupplierRegistrations.Add(new EntitySupplierRegistration
+            {
+                GovernmentEntityId = laterIssuer, SupplierId = supplierId, IsActive = true,
+            });
+            db.Tenders.AddRange(atUpperBound, sameDateOtherIssuer);
+            db.Tenders.AddRange(Enumerable.Range(1, 25)
+                .Select(_ => BuildTender(laterIssuer, now.AddMinutes(3), published: true)));
+            await db.SaveChangesAsync();
+        }
+
+        var unfiltered = await ReadTenderPageAsync<PublishedTenderListItem>(session, path);
+        Assert.Equal(25, unfiltered.Items.Count);
+        Assert.True(unfiltered.HasNextPage);
+        Assert.DoesNotContain(unfiltered.Items, item => item.Id == allowed.Id);
+        var issuerOnly = await ReadTenderPageAsync<PublishedTenderListItem>(session, $"{path}?issuingEntityId={eligibleEntity}");
+        Assert.Equal(new[] { atUpperBound.Id, allowed.Id }, issuerOnly.Items.Select(item => item.Id));
+
+        var closingFrom = Uri.EscapeDataString(allowed.SubmissionDeadlineUtc.ToOffset(TimeSpan.FromHours(3)).ToString("O"));
+        var closingBefore = Uri.EscapeDataString(atUpperBound.SubmissionDeadlineUtc.ToString("O"));
+        var dates = $"closingFromUtc={closingFrom}&closingBeforeUtc={closingBefore}";
+        var dateOnly = await ReadTenderPageAsync<PublishedTenderListItem>(session, $"{path}?{dates}");
+        Assert.Equal(new[] { sameDateOtherIssuer.Id, allowed.Id }, dateOnly.Items.Select(item => item.Id));
+        var combined = await ReadTenderPageAsync<PublishedTenderListItem>(session, $"{path}?issuingEntityId={eligibleEntity}&{dates}");
+        Assert.Equal(allowed.Id, Assert.Single(combined.Items).Id);
+        Assert.False(combined.HasNextPage);
+        var ineligible = await ReadTenderPageAsync<PublishedTenderListItem>(session, $"{path}?issuingEntityId={unregisteredEntity}");
+        Assert.Empty(ineligible.Items);
+
+        using var issuersResponse = await session.SendAsync(HttpMethod.Get, $"{path}/issuers");
+        Assert.Equal(HttpStatusCode.OK, issuersResponse.StatusCode);
+        var issuers = await issuersResponse.Content.ReadFromJsonAsync<TenderIssuer[]>();
+        Assert.NotNull(issuers);
+        Assert.Equal(new[] { eligibleEntity, laterIssuer }.Order(), issuers.Select(issuer => issuer.Id).Order());
     }
 
     [Fact]
@@ -255,9 +327,9 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, responses.Select(response => response.StatusCode).Order());
     }
 
-    private static Tender BuildTender(Guid entityId, DateTimeOffset now, bool published)
+    private static Tender BuildTender(Guid entityId, DateTimeOffset now, bool published, DateTimeOffset? deadline = null)
     {
-        var tender = new Tender(entityId, now, now.AddHours(2));
+        var tender = new Tender(entityId, now, deadline ?? now.AddHours(2));
         tender.SetTranslation(English.Language, English.Title, English.Description);
         tender.SetTranslation(Arabic.Language, Arabic.Title, Arabic.Description);
         if (published) tender.Publish(now);
@@ -329,6 +401,15 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     }
 
     private static string Tenders(Guid entityId) => $"/api/entities/{entityId}/tenders";
+
+    private static async Task<TenderPage<T>> ReadTenderPageAsync<T>(ApiSession session, string path)
+    {
+        using var response = await session.SendAsync(HttpMethod.Get, path);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var page = await response.Content.ReadFromJsonAsync<TenderPage<T>>();
+        Assert.NotNull(page);
+        return page;
+    }
 
     private static async Task<TenderResponse> ReadTenderAsync(HttpResponseMessage response, HttpStatusCode expectedStatus)
     {

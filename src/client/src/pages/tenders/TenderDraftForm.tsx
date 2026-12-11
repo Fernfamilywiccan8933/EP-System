@@ -36,6 +36,9 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
   const [unchanged, setUnchanged] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const backPath = tender ? `/entity/tenders/${tender.id}` : '/entity/tenders'
+  const returnQuery = new URLSearchParams(query)
+  returnQuery.delete('language')
+  const returnSearch = returnQuery.toString()
 
   const requestedLanguage = query.get('language')
   useEffect(() => {
@@ -90,7 +93,7 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
     try {
       const draft = { submissionDeadlineUtc, translations: translations.length ? translations : undefined }
       const saved = tender ? await updateTender(entityId, tender.id, draft) : await createTender(entityId, draft)
-      navigate(`/entity/tenders/${saved.id}`, { replace: true })
+      navigate({ pathname: `/entity/tenders/${saved.id}`, search: returnSearch }, { replace: true })
     } catch (failure) {
       const invalid = tenderApiFieldErrors(failure, translations)
       if (Object.keys(invalid).length) showErrors(invalid)
@@ -102,7 +105,9 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
 
   return (
     <section className="page tender-page">
-      <Link className="tender-back" to={backPath}>{t(tender ? 'tenders.backToTender' : 'tenders.backToList')}</Link>
+      <Link className="tender-back" to={{ pathname: backPath, search: returnSearch }}>
+        {t(tender ? 'tenders.backToTender' : 'tenders.backToList')}
+      </Link>
       <h1 className="page__title">{t(tender ? 'tenders.edit' : 'tenders.create')}</h1>
       <p className="page__lead">{t('tenders.draftHint')}</p>
       <form ref={form} className="tender-form" noValidate onSubmit={(event) => { void save(event) }}>

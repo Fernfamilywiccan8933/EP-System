@@ -368,6 +368,20 @@
   cursor: not-allowed;
 }
 
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: end;
+  gap: 0.65rem 1rem;
+  margin-block-start: 0.75rem;
+}
+
+.pagination .btn[aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .btn--primary {
   background: #2f5a9e;
   color: #fff;

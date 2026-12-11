@@ -1,3 +1,5 @@
+using EProcurement.Domain.Tenders;
+
 namespace EProcurement.Application.Tenders;
 
 public sealed record TenderTranslationInput(string Language, string Title, string Description);
@@ -11,6 +13,10 @@ public sealed record TenderListItem(
 
 public sealed record PublishedTenderListItem(
     Guid Id, string EntityNameEn, string EntityNameAr, DateTimeOffset SubmissionDeadlineUtc, IReadOnlyList<TenderTitle> Titles);
+
+public sealed record TenderIssuer(Guid Id, string NameEn, string NameAr);
+
+public sealed record PublishedTenderFilter(Guid? IssuingEntityId, DateTimeOffset? ClosingFromUtc, DateTimeOffset? ClosingBeforeUtc);
 
 public sealed record PublishedTenderResponse(
     Guid Id, string EntityNameEn, string EntityNameAr, DateTimeOffset SubmissionDeadlineUtc,
@@ -34,7 +40,7 @@ public sealed record TenderResponse(
 
 public interface ITenderService
 {
-    Task<TenderPage<TenderListItem>> ListAsync(Guid governmentEntityId, int page, CancellationToken cancellationToken);
+    Task<TenderPage<TenderListItem>> ListAsync(Guid governmentEntityId, int page, TenderStatus? status, CancellationToken cancellationToken);
 
     Task<TenderResponse> GetAsync(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken);
 
@@ -47,7 +53,10 @@ public interface ITenderService
 
 public interface IPublishedTenderService
 {
-    Task<TenderPage<PublishedTenderListItem>> ListAsync(Guid supplierId, int page, CancellationToken cancellationToken);
+    Task<TenderPage<PublishedTenderListItem>> ListAsync(
+        Guid supplierId, int page, PublishedTenderFilter filter, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<TenderIssuer>> ListIssuersAsync(Guid supplierId, CancellationToken cancellationToken);
 
     Task<PublishedTenderResponse> GetAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken);
 }

@@ -12,8 +12,16 @@ public sealed class PublishedTendersController(IPublishedTenderService tenders) 
 {
     [HttpGet]
     public async Task<ActionResult<TenderPage<PublishedTenderListItem>>> List(
-        Guid supplierOrganizationId, [FromQuery] int page = 1, CancellationToken cancellationToken = default) =>
-        Ok(await tenders.ListAsync(supplierOrganizationId, page, cancellationToken));
+        Guid supplierOrganizationId, [FromQuery] int page = 1, [FromQuery] Guid? issuingEntityId = null,
+        [FromQuery] DateTimeOffset? closingFromUtc = null, [FromQuery] DateTimeOffset? closingBeforeUtc = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await tenders.ListAsync(supplierOrganizationId, page,
+            new PublishedTenderFilter(issuingEntityId, closingFromUtc, closingBeforeUtc), cancellationToken));
+
+    [HttpGet("issuers")]
+    public async Task<ActionResult<IReadOnlyList<TenderIssuer>>> ListIssuers(
+        Guid supplierOrganizationId, CancellationToken cancellationToken) =>
+        Ok(await tenders.ListIssuersAsync(supplierOrganizationId, cancellationToken));
 
     [HttpGet("{tenderId:guid}")]
     public async Task<ActionResult<PublishedTenderResponse>> Get(Guid supplierOrganizationId, Guid tenderId, CancellationToken cancellationToken) =>

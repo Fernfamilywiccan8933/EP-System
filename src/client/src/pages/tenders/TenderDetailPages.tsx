@@ -1,8 +1,9 @@
 import { useCallback, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { Permissions } from '../../api/permissions'
 import { getEntityTender, getSupplierTender, publishTender, type EntityTender, type TenderLanguage } from '../../api/tenderApi'
+import { useApiRequest } from '../../api/useApiRequest'
 import { useAuth } from '../../auth/AuthContext'
 import { ForbiddenPanel } from '../../components/ForbiddenPanel'
 import { LoadingPanel } from '../../components/LoadingPanel'
@@ -12,7 +13,6 @@ import { direction, languageFor, localDateInput, translated, validFutureDeadline
 import { tenderApiFieldErrors, translationReady } from './tenderValidation'
 import { useTenderClock } from './useTenderClock'
 import { useTenderFieldFeedback } from './useTenderFieldFeedback'
-import { useTenderRequest } from './useTenderRequest'
 
 export function NewEntityTenderPage() {
   const { capabilities } = useAuth()
@@ -29,16 +29,24 @@ export function EntityTenderPage({ edit = false }: { edit?: boolean }) {
 }
 
 function EntityTenderRecord({ entityId, tenderId, edit }: { entityId: string; tenderId: string; edit: boolean }) {
+  const { t } = useTranslation()
+  const { search } = useLocation()
   const load = useCallback((signal: AbortSignal) => getEntityTender(entityId, tenderId, signal), [entityId, tenderId])
-  const { state, retry } = useTenderRequest(load)
+  const { state, retry } = useApiRequest(load)
   if (state.status === 'loading') return <LoadingPanel />
-  if (state.status === 'failed') return <TenderError error={state.error} retry={retry} />
+  if (state.status === 'failed') return (
+    <section className="page tender-page">
+      <Link className="tender-back" to={{ pathname: '/entity/tenders', search }}>{t('tenders.backToList')}</Link>
+      <TenderError error={state.error} retry={retry} />
+    </section>
+  )
   if (edit) return state.data.canEdit ? <TenderDraftForm entityId={entityId} tender={state.data} /> : <ForbiddenPanel />
   return <EntityTenderDetail entityId={entityId} initial={state.data} />
 }
 
 function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: EntityTender }) {
   const { t, i18n } = useTranslation()
+  const { search } = useLocation()
   const { hasPermission } = useAuth()
   const [tender, setTender] = useState(initial)
   const [published, setPublished] = useState(false)
@@ -53,16 +61,19 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
     deadline: Date.parse(tender.submissionDeadlineUtc) > now,
   }
   const canReviewPublication = canPublish && ready.en && ready.ar
+  const editPath = `/entity/tenders/${tender.id}/edit`
 
   function addTranslation(language: TenderLanguage) {
-    return <Link className="btn btn--secondary tender-button-link" to={`/entity/tenders/${tender.id}/edit?language=${language}`}>
+    const editQuery = new URLSearchParams(search)
+    editQuery.set('language', language)
+    return <Link className="btn btn--secondary tender-button-link" to={{ pathname: editPath, search: editQuery.toString() }}>
       {t(`tenders.readiness.add.${language}`)}
     </Link>
   }
 
   return (
     <section className="page tender-page">
-      <Link className="tender-back" to="/entity/tenders">{t('tenders.backToList')}</Link>
+      <Link className="tender-back" to={{ pathname: '/entity/tenders', search }}>{t('tenders.backToList')}</Link>
       <header className="tender-heading">
         <div>
           <h1 className="page__title" lang={title?.language} dir={title ? direction(title.language) : undefined}>
@@ -70,7 +81,7 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
           </h1>
           <TenderStatusBadge status={tender.status} />
         </div>
-        {tender.canEdit ? <Link className="btn btn--secondary tender-button-link" to={`/entity/tenders/${tender.id}/edit`}>{t('tenders.edit')}</Link> : null}
+        {tender.canEdit ? <Link className="btn btn--secondary tender-button-link" to={{ pathname: editPath, search }}>{t('tenders.edit')}</Link> : null}
       </header>
       {published ? <p className="tender-success" role="status">{t('tenders.publishedSuccess')}</p> : null}
       {isDraft && !canReviewPublication ? (
@@ -172,10 +183,11 @@ export function SupplierTenderPage() {
 
 function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; tenderId: string }) {
   const { t, i18n } = useTranslation()
+  const { search } = useLocation()
   const load = useCallback((signal: AbortSignal) => getSupplierTender(supplierId, tenderId, signal), [supplierId, tenderId])
-  const { state, retry } = useTenderRequest(load)
+  const { state, retry } = useApiRequest(load)
   if (state.status === 'loading') return <LoadingPanel />
-  const back = <Link className="tender-back" to="/supplier/tenders">{t('tenders.backToList')}</Link>
+  const back = <Link className="tender-back" to={{ pathname: '/supplier/tenders', search }}>{t('tenders.backToList')}</Link>
   if (state.status === 'failed') return <section className="page tender-page">{back}<TenderError error={state.error} retry={retry} /></section>
 
   const tender = state.data

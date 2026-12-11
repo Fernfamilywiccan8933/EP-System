@@ -20,7 +20,7 @@ export function TenderError({ error, retry, action = 'loadFailed' }: {
     <div className="state-panel tender-state">
       <p className="state-panel__title" role="alert">{message}</p>
       {retry && status !== 403 && status !== 404 ? (
-        <button className="btn btn--secondary" type="button" onClick={retry}>{t('tenders.retry')}</button>
+        <button className="btn btn--secondary" type="button" onClick={retry}>{t('common.retry')}</button>
       ) : null}
     </div>
   )

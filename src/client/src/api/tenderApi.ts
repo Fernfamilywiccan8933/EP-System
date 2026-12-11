@@ -5,6 +5,8 @@ export type TenderStatus = 'Draft' | 'Published'
 export type TenderTitle = { language: TenderLanguage; title: string }
 export type TenderTranslation = TenderTitle & { description: string }
 export type TenderPage<T> = { items: T[]; hasNextPage: boolean }
+export type TenderIssuer = { id: string; nameEn: string; nameAr: string }
+type SupplierTenderFilters = { issuingEntityId?: string; closingFromUtc?: string; closingBeforeUtc?: string }
 
 type TenderListFields = { id: string; submissionDeadlineUtc: string; titles: TenderTitle[] }
 type EntityNames = { entityNameEn: string; entityNameAr: string }
@@ -26,12 +28,22 @@ export type TenderDraftRequest = { submissionDeadlineUtc?: string; translations?
 const entityPath = (entityId: string) => `/api/entities/${entityId}/tenders`
 const supplierPath = (supplierId: string) => `/api/supplier/organizations/${supplierId}/tenders`
 
-export function listEntityTenders(entityId: string, page: number, signal: AbortSignal) {
-  return apiFetch<TenderPage<EntityTenderListItem>>(`${entityPath(entityId)}?page=${page}`, { signal })
+export function listEntityTenders(entityId: string, page: number, status: TenderStatus | undefined, signal: AbortSignal) {
+  const query = new URLSearchParams({ page: String(page) })
+  if (status) query.set('status', status)
+  return apiFetch<TenderPage<EntityTenderListItem>>(`${entityPath(entityId)}?${query}`, { signal })
 }
 
-export function listSupplierTenders(supplierId: string, page: number, signal: AbortSignal) {
-  return apiFetch<TenderPage<SupplierTenderListItem>>(`${supplierPath(supplierId)}?page=${page}`, { signal })
+export function listSupplierTenders(supplierId: string, page: number, filters: SupplierTenderFilters, signal: AbortSignal) {
+  const query = new URLSearchParams({ page: String(page) })
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) query.set(key, value)
+  }
+  return apiFetch<TenderPage<SupplierTenderListItem>>(`${supplierPath(supplierId)}?${query}`, { signal })
+}
+
+export function listTenderIssuers(supplierId: string, signal: AbortSignal) {
+  return apiFetch<TenderIssuer[]>(`${supplierPath(supplierId)}/issuers`, { signal })
 }
 
 export function getEntityTender(entityId: string, tenderId: string, signal: AbortSignal) {
