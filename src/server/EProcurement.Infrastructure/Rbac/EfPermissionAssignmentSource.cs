@@ -64,19 +64,29 @@ public sealed class EfPermissionAssignmentSource(ApplicationDbContext db) : IPer
         Guid tenderId,
         CancellationToken cancellationToken = default)
     {
-        return await (
-                from assignment in db.TenderRoleAssignments.AsNoTracking()
-                join membership in db.EntityMemberships.AsNoTracking() on assignment.EntityMembershipId equals membership.Id
-                join role in db.RoleDefinitions.AsNoTracking() on assignment.RoleDefinitionId equals role.Id
-                join link in db.RolePermissions.AsNoTracking() on role.Id equals link.RoleDefinitionId
-                join permission in db.PermissionDefinitions.AsNoTracking() on link.PermissionDefinitionId equals permission.Id
-                where assignment.GovernmentEntityId == governmentEntityId
-                    && assignment.TenderId == tenderId
-                    && membership.UserId == userId
-                    && membership.Status == MembershipStatus.Active
-                    && (role.AllowedAssignmentKinds & RoleAssignmentKind.TenderRoleAssignment) != RoleAssignmentKind.None
-                select new AssignedPermission(permission.Name, permission.RequiredScope))
+        return await QueryTenderPermissions(db, userId, governmentEntityId)
+            .Where(permission => permission.TenderId == tenderId)
+            .Select(permission => new AssignedPermission(permission.Name, permission.Scope))
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    internal static IQueryable<TenderPermission> QueryTenderPermissions(ApplicationDbContext db, Guid userId, Guid governmentEntityId) =>
+        from assignment in db.TenderRoleAssignments.AsNoTracking()
+        join membership in db.EntityMemberships.AsNoTracking() on assignment.EntityMembershipId equals membership.Id
+        join role in db.RoleDefinitions.AsNoTracking() on assignment.RoleDefinitionId equals role.Id
+        join link in db.RolePermissions.AsNoTracking() on role.Id equals link.RoleDefinitionId
+        join permission in db.PermissionDefinitions.AsNoTracking() on link.PermissionDefinitionId equals permission.Id
+        where assignment.GovernmentEntityId == governmentEntityId
+            && membership.UserId == userId
+            && membership.Status == MembershipStatus.Active
+            && (role.AllowedAssignmentKinds & RoleAssignmentKind.TenderRoleAssignment) != RoleAssignmentKind.None
+        select new TenderPermission { TenderId = assignment.TenderId, Name = permission.Name, Scope = permission.RequiredScope };
+
+    internal sealed class TenderPermission
+    {
+        public Guid TenderId { get; init; }
+        public required string Name { get; init; }
+        public PermissionScope Scope { get; init; }
     }
 }

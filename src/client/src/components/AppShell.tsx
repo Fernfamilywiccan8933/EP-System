@@ -24,6 +24,9 @@ export function AppShell() {
     hasPermission(Permissions.supplierUsersManage) &&
     Boolean(capabilities?.supplierOrganizationId)
   const showPlatformAudit = hasPermission(Permissions.platformAuditRead)
+  const showEntityTenders = Boolean(capabilities?.activeGovernmentEntityId) &&
+    (hasPermission(Permissions.entityTendersCreate) || hasPermission(Permissions.entityTendersPublish))
+  const showSupplierTenders = Boolean(capabilities?.supplierOrganizationId) && hasPermission(Permissions.supplierTendersViewPublished)
 
   return (
     <div className="shell">
@@ -60,6 +63,8 @@ export function AppShell() {
                 {t('nav.context')}
               </NavLink>
             </li>
+            {showEntityTenders ? <li><NavLink to="/entity/tenders" className={navClassName}>{t('nav.entityTenders')}</NavLink></li> : null}
+            {showSupplierTenders ? <li><NavLink to="/supplier/tenders" className={navClassName}>{t('nav.supplierTenders')}</NavLink></li> : null}
             {showPlatformEntities ? (
               <li>
                 <NavLink to="/platform/entities" className={navClassName}>

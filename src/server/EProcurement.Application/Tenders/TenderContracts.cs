@@ -2,6 +2,20 @@ namespace EProcurement.Application.Tenders;
 
 public sealed record TenderTranslationInput(string Language, string Title, string Description);
 
+public sealed record TenderTitle(string Language, string Title);
+
+public sealed record TenderPage<T>(IReadOnlyList<T> Items, bool HasNextPage);
+
+public sealed record TenderListItem(
+    Guid Id, string Status, DateTimeOffset SubmissionDeadlineUtc, IReadOnlyList<TenderTitle> Titles);
+
+public sealed record PublishedTenderListItem(
+    Guid Id, string EntityNameEn, string EntityNameAr, DateTimeOffset SubmissionDeadlineUtc, IReadOnlyList<TenderTitle> Titles);
+
+public sealed record PublishedTenderResponse(
+    Guid Id, string EntityNameEn, string EntityNameAr, DateTimeOffset SubmissionDeadlineUtc,
+    DateTimeOffset PublishedAtUtc, IReadOnlyList<TenderTranslationInput> Translations);
+
 public sealed record TenderDraftRequest(
     DateTimeOffset? SubmissionDeadlineUtc,
     IReadOnlyList<TenderTranslationInput>? Translations);
@@ -15,10 +29,13 @@ public sealed record TenderResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset SubmissionDeadlineUtc,
     DateTimeOffset? PublishedAtUtc,
-    IReadOnlyList<TenderTranslationInput> Translations);
+    IReadOnlyList<TenderTranslationInput> Translations,
+    bool CanEdit);
 
 public interface ITenderService
 {
+    Task<TenderPage<TenderListItem>> ListAsync(Guid governmentEntityId, int page, CancellationToken cancellationToken);
+
     Task<TenderResponse> GetAsync(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken);
 
     Task<TenderResponse> CreateAsync(Guid governmentEntityId, TenderDraftRequest draft, CancellationToken cancellationToken);
@@ -26,4 +43,11 @@ public interface ITenderService
     Task<TenderResponse> UpdateAsync(Guid governmentEntityId, Guid tenderId, TenderDraftRequest draft, CancellationToken cancellationToken);
 
     Task<TenderResponse> PublishAsync(Guid governmentEntityId, Guid tenderId, PublishTenderRequest? publication, CancellationToken cancellationToken);
+}
+
+public interface IPublishedTenderService
+{
+    Task<TenderPage<PublishedTenderListItem>> ListAsync(Guid supplierId, int page, CancellationToken cancellationToken);
+
+    Task<PublishedTenderResponse> GetAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken);
 }

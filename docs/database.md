@@ -115,3 +115,18 @@ When both are set, `DevelopmentUserSeeder` creates the user and assigns `Platfor
 3. `dotnet ef database update` (migrate role)
 4. `dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj --launch-profile http`
 5. `cd src/client && npm ci && npm run dev` (proxies `/api` to port 5263)
+
+## Seed supplier eligibility for the demo
+
+Apply the current migrations first. Use an existing supplier organization with a provisioned member who has the `SupplierUser` or `SupplierOrgAdmin` role. Connect to the local demo database as the Docker bootstrap user, and replace the two codes below with the government entity and supplier codes from that database.
+
+```sql
+INSERT INTO "EntitySupplierRegistrations" ("GovernmentEntityId", "SupplierId", "IsActive", "ValidUntilUtc")
+SELECT entity."Id", supplier."Id", TRUE, CURRENT_TIMESTAMP + INTERVAL '14 days'
+FROM "GovernmentEntities" AS entity CROSS JOIN "Suppliers" AS supplier
+WHERE entity."Code" = 'DEMO-ENTITY' AND supplier."Code" = 'DEMO-SUPPLIER'
+ON CONFLICT ("GovernmentEntityId", "SupplierId") DO UPDATE
+SET "IsActive" = EXCLUDED."IsActive", "ValidUntilUtc" = EXCLUDED."ValidUntilUtc";
+```
+
+The command should affect one row. Sign in as the supplier member and select the supplier organization. **Published tenders** shows tenders from active entities where the supplier has an active, unexpired registration. Use `NULL` for `ValidUntilUtc` if the demo registration should have no expiration.

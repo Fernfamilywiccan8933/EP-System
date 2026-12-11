@@ -32,6 +32,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
 
     public Guid? CurrentGovernmentEntityId => _tenantContext?.GovernmentEntityId;
 
+    public Guid? CurrentSupplierOrganizationId => _tenantContext?.SupplierOrganizationId;
+
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
@@ -39,6 +41,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
     public DbSet<GovernmentEntity> GovernmentEntities => Set<GovernmentEntity>();
 
     public DbSet<Supplier> Suppliers => Set<Supplier>();
+
+    public DbSet<EntitySupplierRegistration> EntitySupplierRegistrations => Set<EntitySupplierRegistration>();
 
     public DbSet<PermissionDefinition> PermissionDefinitions => Set<PermissionDefinition>();
 
@@ -73,6 +77,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
         modelBuilder.ApplyConfiguration(new RefreshTokenConfiguration());
         modelBuilder.ApplyConfiguration(new GovernmentEntityConfiguration());
         modelBuilder.ApplyConfiguration(new SupplierConfiguration());
+        modelBuilder.ApplyConfiguration(new EntitySupplierRegistrationConfiguration());
         modelBuilder.ApplyConfiguration(new PermissionDefinitionConfiguration());
         modelBuilder.ApplyConfiguration(new RoleDefinitionConfiguration());
         modelBuilder.ApplyConfiguration(new RolePermissionConfiguration());
@@ -99,5 +104,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
             translation => CurrentGovernmentEntityId != null && translation.GovernmentEntityId == CurrentGovernmentEntityId);
         modelBuilder.Entity<TenderRoleAssignment>().HasQueryFilter(
             assignment => CurrentGovernmentEntityId != null && assignment.GovernmentEntityId == CurrentGovernmentEntityId);
+        modelBuilder.Entity<EntitySupplierRegistration>().HasQueryFilter(registration =>
+            registration.GovernmentEntityId == CurrentGovernmentEntityId || registration.SupplierId == CurrentSupplierOrganizationId);
     }
 }

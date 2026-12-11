@@ -4,9 +4,11 @@ using EProcurement.Application.Rbac;
 using EProcurement.Application.Tenancy;
 using EProcurement.Application.Tenders;
 using EProcurement.Domain.Membership;
+using EProcurement.Domain.Rbac;
 using EProcurement.Domain.Tenders;
 using EProcurement.Infrastructure.Auth;
 using EProcurement.Infrastructure.Data;
+using EProcurement.Infrastructure.Rbac;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +24,25 @@ public sealed class TenderService(
     IValidator<TenderDraftRequest> validator,
     TimeProvider clock) : ITenderService
 {
+    public async Task<TenderPage<TenderListItem>> ListAsync(Guid governmentEntityId, int page, CancellationToken cancellationToken)
+    {
+        var actorId = RequireActor(governmentEntityId);
+        var canPublish = await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersPublish,
+            governmentEntityId, null, null, null, cancellationToken);
+        var assigned = EfPermissionAssignmentSource.QueryTenderPermissions(db, actorId, governmentEntityId)
+            .Where(permission => permission.Name == PermissionNames.TenderViewInternal && permission.Scope == PermissionScope.Tender)
+            .Select(permission => permission.TenderId);
+
+        var rows = await db.Tenders.AsNoTracking()
+            .Where(tender => tender.GovernmentEntityId == governmentEntityId && (canPublish || assigned.Contains(tender.Id)))
+            .OrderByDescending(tender => tender.CreatedAtUtc).ThenBy(tender => tender.Id)
+            .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1)
+            .Select(tender => new TenderListItem(tender.Id, tender.Status.ToString(), tender.SubmissionDeadlineUtc,
+                tender.Translations.OrderBy(item => item.Language).Select(item => new TenderTitle(item.Language, item.Title)).ToArray()))
+            .ToListAsync(cancellationToken);
+        return TenderPagination.ToPage(rows);
+    }
+
     public async Task<TenderResponse> GetAsync(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken)
     {
         var actorId = RequireActor(governmentEntityId);
@@ -34,8 +55,11 @@ public sealed class TenderService(
         }
 
         var tender = await db.Tenders.AsNoTracking().Include(item => item.Translations)
-            .SingleOrDefaultAsync(item => item.Id == tenderId && item.GovernmentEntityId == governmentEntityId, cancellationToken);
-        return Map(tender ?? throw NotFound());
+            .SingleOrDefaultAsync(item => item.Id == tenderId && item.GovernmentEntityId == governmentEntityId, cancellationToken)
+            ?? throw NotFound();
+        var canEdit = tender.Status == TenderStatus.Draft && await permissions.HasPermissionAsync(actorId,
+            PermissionNames.TenderUpdate, governmentEntityId, null, tenderId, null, cancellationToken);
+        return Map(tender, canEdit);
     }
 
     public async Task<TenderResponse> CreateAsync(Guid governmentEntityId, TenderDraftRequest draft, CancellationToken cancellationToken)
@@ -72,7 +96,7 @@ public sealed class TenderService(
             RoleDefinitionId = RbacCatalog.GetRole(RoleNames.TenderCreator).Id,
         });
         await SaveAsync(tender, actorId, AuditActions.Entity.TenderCreated, cancellationToken);
-        return Map(tender);
+        return Map(tender, canEdit: true);
     }
 
     public async Task<TenderResponse> UpdateAsync(
@@ -95,7 +119,7 @@ public sealed class TenderService(
 
         ApplyTranslations(tender, draft.Translations);
         await SaveAsync(tender, actorId, AuditActions.Entity.TenderUpdated, cancellationToken);
-        return Map(tender);
+        return Map(tender, canEdit: true);
     }
 
     public async Task<TenderResponse> PublishAsync(
@@ -124,7 +148,7 @@ public sealed class TenderService(
 
         tender.Publish(now);
         await SaveAsync(tender, actorId, AuditActions.Entity.TenderPublished, cancellationToken);
-        return Map(tender);
+        return Map(tender, canEdit: false);
     }
 
     private Guid RequireActor(Guid governmentEntityId)
@@ -167,10 +191,10 @@ public sealed class TenderService(
         }
     }
 
-    private static TenderResponse Map(Tender tender) => new(
+    private static TenderResponse Map(Tender tender, bool canEdit) => new(
         tender.Id, tender.GovernmentEntityId, tender.Status.ToString(), tender.CreatedAtUtc, tender.SubmissionDeadlineUtc,
         tender.PublishedAtUtc, tender.Translations.OrderBy(item => item.Language, StringComparer.Ordinal)
-            .Select(item => new TenderTranslationInput(item.Language, item.Title, item.Description)).ToArray());
+            .Select(item => new TenderTranslationInput(item.Language, item.Title, item.Description)).ToArray(), canEdit);
 
     private static AppException NotFound() => new(404, ErrorCodes.NotFound, "Resource was not found.");
 

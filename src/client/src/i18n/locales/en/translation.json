@@ -2,7 +2,7 @@
   "app": {
     "title": "E-Procurement System",
     "description": "Government electronic procurement and tender management platform. Multi-entity support, bilingual operations, and secure procurement workflows.",
-    "phaseNotice": "Phase 1 — Authentication, context switching, and administration. Tenders and supplier registration are not available yet."
+    "phaseNotice": "Use the active entity to manage tenders or the active supplier organization to browse eligible published tenders."
   },
   "language": {
     "label": "Language",
@@ -25,6 +25,8 @@
     "loginFailed": "Sign-in failed. Check your credentials and try again."
   },
   "nav": {
+    "entityTenders": "Entity tenders",
+    "supplierTenders": "Published tenders",
     "primary": "Main navigation",
     "home": "Home",
     "context": "Context",
@@ -33,6 +35,63 @@
     "entityMemberships": "Entity users",
     "supplierMemberships": "Supplier users",
     "platformAudit": "Platform audit"
+  },
+  "tenders": {
+    "entityHeading": "Entity tenders",
+    "supplierHeading": "Published tenders",
+    "create": "Create tender",
+    "edit": "Edit draft",
+    "saveDraft": "Save draft",
+    "backToList": "Back to tenders",
+    "backToTender": "Back to tender",
+    "cancel": "Cancel",
+    "draftHint": "Save a draft in either language. Add both translations before publishing.",
+    "languages": {
+      "en": "English content",
+      "ar": "Arabic content"
+    },
+    "titleLabel": {
+      "en": "Title (English)",
+      "ar": "Title (Arabic)"
+    },
+    "descriptionLabel": {
+      "en": "Description (English)",
+      "ar": "Description (Arabic)"
+    },
+    "deadline": "Submission deadline",
+    "timeZone": "Local time zone: {{zone}}",
+    "deadlineShortcut": {
+      "2": "In 2 hours",
+      "4": "In 4 hours"
+    },
+    "futureDeadline": "Choose a valid submission deadline in the future.",
+    "translationRequired": "Add at least one translation.",
+    "completeTranslation": "Enter a title and description for each language you use.",
+    "nothingToSave": "Make a change before saving the draft.",
+    "status": {
+      "Draft": "Draft",
+      "Published": "Published"
+    },
+    "publication": "Publication",
+    "publish": "Publish tender",
+    "publishHint": "Publishing makes this tender visible to eligible suppliers and locks the draft for editing.",
+    "bothToPublish": "Add English and Arabic content before publishing.",
+    "publishedSuccess": "Tender published.",
+    "publishedAt": "Published on",
+    "untitled": "Untitled tender",
+    "descriptionHeading": "Tender description",
+    "emptyEntity": "No tenders are available in this entity.",
+    "emptySupplier": "No published tenders are available to this supplier organization.",
+    "notFound": "This tender is unavailable.",
+    "changed": "The tender could not be changed. Reopen it to check its status and deadline.",
+    "loadFailed": "Could not load tenders.",
+    "saveFailed": "Could not save the draft.",
+    "publishFailed": "Could not publish the tender.",
+    "retry": "Try again",
+    "pagination": "Tender pages",
+    "previous": "Previous",
+    "next": "Next",
+    "pageNumber": "Page {{page}}"
   },
   "home": {
     "welcome": "Welcome",

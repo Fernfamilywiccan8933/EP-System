@@ -1,0 +1,61 @@
+using EProcurement.Application.Common;
+using EProcurement.Application.Tenancy;
+using EProcurement.Application.Tenders;
+using EProcurement.Domain.Tenancy;
+using EProcurement.Domain.Tenders;
+using EProcurement.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace EProcurement.Infrastructure.Tenders;
+
+public sealed class PublishedTenderService(
+    ApplicationDbContext db, ITenantContext tenant, IUnitOfWork unitOfWork, TimeProvider clock) : IPublishedTenderService
+{
+    public async Task<TenderPage<PublishedTenderListItem>> ListAsync(Guid supplierId, int page, CancellationToken cancellationToken)
+    {
+        var rows = await EligibleTenders(supplierId)
+            .OrderByDescending(item => item.Tender.PublishedAtUtc).ThenBy(item => item.Tender.Id)
+            .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1)
+            .Select(item => new PublishedTenderListItem(item.Tender.Id, item.Entity.NameEn, item.Entity.NameAr,
+                item.Tender.SubmissionDeadlineUtc, item.Tender.Translations.OrderBy(translation => translation.Language)
+                    .Select(translation => new TenderTitle(translation.Language, translation.Title)).ToArray()))
+            .ToListAsync(cancellationToken);
+        return TenderPagination.ToPage(rows);
+    }
+
+    public async Task<PublishedTenderResponse> GetAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        return await EligibleTenders(supplierId).Where(item => item.Tender.Id == tenderId)
+            .Select(item => new PublishedTenderResponse(item.Tender.Id, item.Entity.NameEn, item.Entity.NameAr,
+                item.Tender.SubmissionDeadlineUtc, item.Tender.PublishedAtUtc!.Value,
+                item.Tender.Translations.OrderBy(translation => translation.Language)
+                    .Select(translation => new TenderTranslationInput(translation.Language, translation.Title, translation.Description)).ToArray()))
+            .SingleOrDefaultAsync(cancellationToken)
+            ?? throw new AppException(404, ErrorCodes.NotFound, "Resource was not found.");
+    }
+
+    private IQueryable<EligibleTender> EligibleTenders(Guid supplierId)
+    {
+        unitOfWork.EnsureSupplierTransaction();
+        if (tenant.SupplierOrganizationId != supplierId)
+        {
+            throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
+        }
+
+        var now = clock.GetUtcNow();
+        // Supplier browsing uses a separate scope. PostgreSQL independently enforces the same publication and eligibility rules.
+        return from tender in db.Tenders.IgnoreQueryFilters().AsNoTracking()
+               join entity in db.GovernmentEntities on tender.GovernmentEntityId equals entity.Id
+               where tender.Status == TenderStatus.Published && entity.Status == GovernmentEntityStatus.Active
+                   && db.EntitySupplierRegistrations.Any(registration => registration.GovernmentEntityId == entity.Id
+                       && registration.SupplierId == supplierId && registration.IsActive
+                       && (registration.ValidUntilUtc == null || registration.ValidUntilUtc > now))
+               select new EligibleTender { Tender = tender, Entity = entity };
+    }
+
+    private sealed class EligibleTender
+    {
+        public required Tender Tender { get; init; }
+        public required GovernmentEntity Entity { get; init; }
+    }
+}

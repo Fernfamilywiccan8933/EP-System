@@ -835,6 +835,27 @@ namespace EProcurement.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Suppliers.EntitySupplierRegistration", b =>
+                {
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("ValidUntilUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("GovernmentEntityId", "SupplierId");
+
+                    b.HasIndex("SupplierId");
+
+                    b.ToTable("EntitySupplierRegistrations", (string)null);
+                });
+
             modelBuilder.Entity("EProcurement.Domain.Suppliers.Supplier", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1379,6 +1400,21 @@ namespace EProcurement.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("RoleDefinitionId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Suppliers.EntitySupplierRegistration", b =>
+                {
+                    b.HasOne("EProcurement.Domain.Tenancy.GovernmentEntity", null)
+                        .WithMany()
+                        .HasForeignKey("GovernmentEntityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EProcurement.Domain.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

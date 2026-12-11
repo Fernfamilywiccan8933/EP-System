@@ -5,7 +5,10 @@ export const Permissions = {
   platformCrossEntityGrantManage: 'platform.cross_entity_grant.manage',
   platformAuditRead: 'platform.audit.read',
   entityUsersManage: 'entity.users.manage',
+  entityTendersCreate: 'entity.tenders.create',
+  entityTendersPublish: 'entity.tenders.publish',
   supplierUsersManage: 'supplier.users.manage',
+  supplierTendersViewPublished: 'supplier.tenders.view_published',
 } as const
 
 export function canAccessPlatformEntities(permissions: readonly string[]): boolean {

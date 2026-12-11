@@ -1,0 +1,83 @@
+.tender-page, .tender-form {
+  display: grid;
+  gap: 1.15rem;
+}
+
+.tender-page > .page__lead { margin-block: 0; }
+.tender-page > .tender-back { justify-self: start; }
+
+.tender-heading, .tender-actions, .tender-list__item, .tender-list__meta, .tender-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem 1rem;
+}
+
+.tender-heading, .tender-list__item { justify-content: space-between; }
+.tender-heading > div, .tender-list__item > div { min-inline-size: 0; }
+.tender-heading .page__title { overflow-wrap: anywhere; }
+.tender-heading > .page__title { margin: 0; }
+
+.tender-back, .tender-list__item a {
+  color: #244877;
+  text-underline-offset: 0.2em;
+}
+
+.tender-back { font-weight: 600; }
+.tender-button-link { display: inline-block; text-decoration: none; white-space: nowrap; }
+
+.tender-list {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.tender-list__item, .tender-panel, .tender-fieldset, .tender-dates {
+  padding: 1rem;
+  border: 1px solid #c5cdd9;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.tender-list__item h2, .tender-panel h2, .tender-panel h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.tender-list__item p, .tender-hint { margin: 0; color: #4a5568; font-size: 0.9rem; }
+.tender-list__meta { color: #4a5568; font-size: 0.9rem; }
+.tender-list__meta time, .tender-dates dd { color: #1a2332; }
+.tender-pagination { justify-content: end; }
+
+.tender-status {
+  display: inline-block;
+  border-radius: 1rem;
+  padding: 0.2rem 0.65rem;
+  background: #e8edf4;
+  color: #1a2332;
+  font-size: 0.83rem;
+  font-weight: 650;
+}
+
+.tender-status--published, .tender-success { background: #e6f3ed; color: #165638; }
+.tender-success { padding: 0.65rem 1rem; border-radius: 0.375rem; margin: 0; }
+
+.tender-translations {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1rem;
+}
+
+.tender-fieldset { display: grid; gap: 0.85rem; min-inline-size: 0; margin: 0; }
+.tender-fieldset legend { padding-inline: 0.35rem; font-weight: 650; }
+.tender-fieldset textarea { resize: vertical; }
+.tender-deadline { max-inline-size: 22rem; }
+.tender-panel h2 + div, .tender-description { margin-block: 0.65rem 0; }
+.tender-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+.tender-dates { margin: 0; gap: 0.75rem 2rem; }
+.tender-dates dt { font-size: 0.86rem; color: #4a5568; }
+.tender-dates dd { margin: 0; font-weight: 600; }
+.tender-state .btn { margin-block-start: 0.75rem; }

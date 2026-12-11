@@ -73,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<IPlatformAuditService, PlatformAuditService>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ITenderService, TenderService>();
+        services.AddScoped<IPublishedTenderService, PublishedTenderService>();
         return services;
     }
 }

@@ -5,8 +5,8 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 ## Project status
 
 - **Phase 1 complete.** Sign-in, session rotation, context switching, role-based permissions, membership administration, platform audit, and Arabic and English navigation are available.
-- **Phase 2 underway.** The tender API creates, edits, and publishes tenant-owned tenders with Arabic and English content and UTC submission deadlines. EF Core filters and PostgreSQL row-level security protect tenders, translations, and tender role assignments.
-- **Next milestone.** Add bilingual screens for drafting and publication, and browsing for eligible suppliers. Bids, separate technical and financial openings, 60% technical and 40% price scoring, awards, and AI advisory are scheduled later.
+- **Phase 2 underway.** Staff can draft, edit, and publish tenders in Arabic and English. Eligible suppliers can browse published tenders and read their details in either language. PostgreSQL row-level security enforces tenant and supplier access to tender content.
+- **Next milestone.** Add sealed bid submission. Separate technical and financial openings, 60% technical and 40% price scoring, awards, and AI advisory follow in the delivery plan.
 
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
@@ -133,12 +133,15 @@ Sign in and select the active government entity. Use `/api/entities/{governmentE
 
 | Method and path | Access and behavior |
 | --- | --- |
+| `GET` at the base path | Lists assigned tenders for staff and all tenders for publishers in the active entity. |
 | `POST` at the base path | Requires `entity.tenders.create`. Creates a draft with a future deadline and at least one translation, and grants the creator access to that tender. |
 | `GET /{tenderId}` | Returns the tender and its translations to assigned readers and authorized publishers in the entity. |
 | `PATCH /{tenderId}` | Requires `tender.update` for that tender. Updates the deadline or only the languages supplied in the request. |
 | `POST /{tenderId}/publish` | Requires `entity.tenders.publish`. The publisher may supply a final `submissionDeadlineUtc`. Both translations and a future deadline are required. Publication locks the draft for editing. |
 
 Draft requests use `submissionDeadlineUtc` (an ISO 8601 timestamp with an offset) and `translations` (objects with `language`, `title`, and `description`). The supported language codes are `ar` and `en`. Create, edit, and publish actions are audited in the same database transaction as the tender change.
+
+An active supplier member with `supplier.tenders.view_published` can list and read tenders at `/api/supplier/organizations/{supplierOrganizationId}/tenders` and `/{tenderId}` under that path. The entity must be active and the supplier's registration must be active and within its validity period. Both list endpoints accept `?page=1` and return `items` and `hasNextPage`.
 
 ## Frontend
 
@@ -150,7 +153,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. Sign in with a seeded or provisioned user, switch entity/supplier context when applicable, and use navigation for platform or entity admin when permitted.
+Open `http://localhost:5173` and sign in with a provisioned user. Choose a government entity and open **Entity tenders** to create or edit drafts and publish with the relevant permissions. Choose a supplier organization and open **Published tenders** to browse its eligible tenders. The language switch changes the interface and tender content, and Arabic uses a right-to-left layout. For local setup, see [seed supplier eligibility](docs/database.md#seed-supplier-eligibility-for-the-demo).
 
 ## Tests and builds
 

@@ -11,6 +11,11 @@ namespace EProcurement.Api.Controllers;
 [Route("api/entities/{governmentEntityId:guid}/tenders")]
 public sealed class TendersController(ITenderService tenders) : ControllerBase
 {
+    [HttpGet]
+    public async Task<ActionResult<TenderPage<TenderListItem>>> List(
+        Guid governmentEntityId, [FromQuery] int page = 1, CancellationToken cancellationToken = default) =>
+        Ok(await tenders.ListAsync(governmentEntityId, page, cancellationToken));
+
     [HttpGet("{tenderId:guid}")]
     public async Task<ActionResult<TenderResponse>> Get(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken) =>
         Ok(await tenders.GetAsync(governmentEntityId, tenderId, cancellationToken));

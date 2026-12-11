@@ -5,9 +5,12 @@ using EProcurement.Application.Rbac;
 using EProcurement.Application.Tenancy;
 using EProcurement.Application.Tenders;
 using EProcurement.Domain.Membership;
+using EProcurement.Domain.Suppliers;
 using EProcurement.Domain.Tenancy;
+using EProcurement.Domain.Tenders;
 using EProcurement.Infrastructure.Data;
 using EProcurement.Infrastructure.Identity;
+using EProcurement.Infrastructure.Tenancy;
 using EProcurement.IntegrationTests.Database;
 using EProcurement.IntegrationTests.Phase1;
 using Microsoft.AspNetCore.Identity;
@@ -99,6 +102,101 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, otherTenant.StatusCode);
         using var wrongTender = await outsider.Session.SendAsync(HttpMethod.Post, $"{Tenders(otherEntity)}/{draft.Id}/publish");
         Assert.Equal(HttpStatusCode.NotFound, wrongTender.StatusCode);
+
+        using var ownList = await owner.Session.SendAsync(HttpMethod.Get, Tenders(entity));
+        Assert.Equal(HttpStatusCode.OK, ownList.StatusCode);
+        var page = await ownList.Content.ReadFromJsonAsync<TenderPage<TenderListItem>>();
+        Assert.Equal(draft.Id, Assert.Single(page!.Items).Id);
+        Assert.False(page.HasNextPage);
+        using var ownerDetail = await owner.Session.SendAsync(HttpMethod.Get, url);
+        Assert.True((await ReadTenderAsync(ownerDetail, HttpStatusCode.OK)).CanEdit);
+        using var peerList = await peer.Session.SendAsync(HttpMethod.Get, Tenders(entity));
+        Assert.Equal(HttpStatusCode.OK, peerList.StatusCode);
+        Assert.Empty((await peerList.Content.ReadFromJsonAsync<TenderPage<TenderListItem>>())!.Items);
+    }
+
+    [Fact]
+    public async Task SupplierCatalog_RequiresPublishedTenderAndCurrentRegistration()
+    {
+        using var factory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
+        var eligibleEntity = await CreateEntityAsync(factory);
+        var unregisteredEntity = await CreateEntityAsync(factory);
+        var expiredEntity = await CreateEntityAsync(factory);
+        var inactiveEntity = await CreateEntityAsync(factory);
+        var suspendedEntity = await CreateEntityAsync(factory, GovernmentEntityStatus.Suspended);
+        var now = DateTimeOffset.UtcNow;
+        var allowed = BuildTender(eligibleEntity, now, published: true);
+        var hidden = new[]
+        {
+            BuildTender(eligibleEntity, now, published: false),
+            BuildTender(unregisteredEntity, now, published: true),
+            BuildTender(expiredEntity, now, published: true),
+            BuildTender(inactiveEntity, now, published: true),
+            BuildTender(suspendedEntity, now, published: true),
+        };
+
+        var supplierId = Guid.NewGuid();
+        var otherSupplierId = Guid.NewGuid();
+        var email = await CreateUserAsync(factory);
+        await using (var db = CreateDb(fixture.BootstrapConnectionString))
+        {
+            var userId = await db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
+            var membershipId = Guid.NewGuid();
+            db.Suppliers.AddRange(
+                new Supplier { Id = supplierId, Code = $"SUP-{supplierId:N}", LegalName = "Supplier", CreatedAtUtc = now },
+                new Supplier { Id = otherSupplierId, Code = $"SUP-{otherSupplierId:N}", LegalName = "Other supplier", CreatedAtUtc = now });
+            db.SupplierMemberships.Add(new SupplierMembership
+            {
+                Id = membershipId, SupplierId = supplierId, UserId = userId, Status = MembershipStatus.Active, CreatedAtUtc = now,
+            });
+            db.SupplierMembershipRoles.Add(new SupplierMembershipRole
+            {
+                Id = Guid.NewGuid(), SupplierMembershipId = membershipId, RoleDefinitionId = RbacCatalog.GetRole(RoleNames.SupplierUser).Id,
+            });
+            db.EntitySupplierRegistrations.AddRange(
+                new EntitySupplierRegistration { GovernmentEntityId = eligibleEntity, SupplierId = supplierId, IsActive = true, ValidUntilUtc = now.AddDays(1) },
+                new EntitySupplierRegistration { GovernmentEntityId = unregisteredEntity, SupplierId = otherSupplierId, IsActive = true },
+                new EntitySupplierRegistration { GovernmentEntityId = expiredEntity, SupplierId = supplierId, IsActive = true, ValidUntilUtc = now.AddDays(-1) },
+                new EntitySupplierRegistration { GovernmentEntityId = inactiveEntity, SupplierId = supplierId, IsActive = false },
+                new EntitySupplierRegistration { GovernmentEntityId = suspendedEntity, SupplierId = supplierId, IsActive = true });
+            db.Tenders.Add(allowed);
+            db.Tenders.AddRange(hidden);
+            await db.SaveChangesAsync();
+        }
+
+        var session = new ApiSession(factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
+        await session.LoginAsync(email);
+        using var context = await session.SendAsync(HttpMethod.Post, "/api/auth/context/supplier", new { supplierId });
+        Assert.Equal(HttpStatusCode.OK, context.StatusCode);
+        await session.ReadTokenAsync(context);
+        var path = $"/api/supplier/organizations/{supplierId}/tenders";
+        using var anonymous = await session.SendAsync(HttpMethod.Get, path, bearer: false);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
+        using var wrongOrganization = await session.SendAsync(HttpMethod.Get, $"/api/supplier/organizations/{otherSupplierId}/tenders");
+        Assert.Equal(HttpStatusCode.Forbidden, wrongOrganization.StatusCode);
+
+        using var listed = await session.SendAsync(HttpMethod.Get, path);
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        var page = await listed.Content.ReadFromJsonAsync<TenderPage<PublishedTenderListItem>>();
+        Assert.Equal(allowed.Id, Assert.Single(page!.Items).Id);
+        using var detail = await session.SendAsync(HttpMethod.Get, $"{path}/{allowed.Id}");
+        Assert.Equal(HttpStatusCode.OK, detail.StatusCode);
+        var published = await detail.Content.ReadFromJsonAsync<PublishedTenderResponse>();
+        Assert.Equal(new[] { Arabic, English }, published!.Translations);
+        foreach (var tender in hidden)
+        {
+            using var unavailable = await session.SendAsync(HttpMethod.Get, $"{path}/{tender.Id}");
+            Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
+        }
+
+        var tenant = new TenantContext();
+        await using var runtime = CreateDb(fixture.AppConnectionString, tenant);
+        var uow = new UnitOfWork(runtime, tenant);
+        await uow.BeginSupplierTransactionAsync(supplierId);
+        Assert.Equal(allowed.Id, await runtime.Tenders.IgnoreQueryFilters().Select(tender => tender.Id).SingleAsync());
+        var translationIds = await runtime.TenderTranslations.IgnoreQueryFilters().Select(translation => translation.TenderId).ToListAsync();
+        Assert.Equal(new[] { allowed.Id, allowed.Id }, translationIds);
+        await uow.CommitAsync();
     }
 
     [Fact]
@@ -157,7 +255,19 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict }, responses.Select(response => response.StatusCode).Order());
     }
 
-    private static async Task<Guid> CreateEntityAsync(WebApplicationFactory<Program> factory)
+    private static Tender BuildTender(Guid entityId, DateTimeOffset now, bool published)
+    {
+        var tender = new Tender(entityId, now, now.AddHours(2));
+        tender.SetTranslation(English.Language, English.Title, English.Description);
+        tender.SetTranslation(Arabic.Language, Arabic.Title, Arabic.Description);
+        if (published) tender.Publish(now);
+        return tender;
+    }
+
+    private static ApplicationDbContext CreateDb(string connection, TenantContext? tenant = null) =>
+        new(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options, tenant);
+
+    private static async Task<Guid> CreateEntityAsync(WebApplicationFactory<Program> factory, GovernmentEntityStatus status = GovernmentEntityStatus.Active)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -168,11 +278,21 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             Code = $"TENDER-API-{id:N}",
             NameEn = "Government entity",
             NameAr = "جهة حكومية",
-            Status = GovernmentEntityStatus.Active,
+            Status = status,
             CreatedAtUtc = DateTimeOffset.UtcNow,
         });
         await db.SaveChangesAsync();
         return id;
+    }
+
+    private static async Task<string> CreateUserAsync(WebApplicationFactory<Program> factory)
+    {
+        using var scope = factory.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+        var email = $"supplier-{Guid.NewGuid():N}@example.test";
+        var user = new ApplicationUser { Id = Guid.NewGuid(), UserName = email, Email = email, EmailConfirmed = true };
+        Assert.True((await users.CreateAsync(user, "Password1")).Succeeded);
+        return email;
     }
 
     private static async Task<(ApiSession Session, Guid UserId)> CreateActorAsync(
