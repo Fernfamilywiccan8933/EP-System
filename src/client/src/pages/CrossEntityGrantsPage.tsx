@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react'
+import { Fragment, type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/httpClient'
 import {
@@ -8,27 +8,43 @@ import {
   revokeCrossEntityGrant,
 } from '../api/platformApi'
 import type { CrossEntityGrantResponse, GovernmentEntityResponse } from '../api/types'
+import { AdminActionSuccess, AdminRowAction } from '../components/AdminRowAction'
 import { LoadingPanel } from '../components/LoadingPanel'
+import { useAdminRowAction } from '../components/useAdminRowAction'
 
 const GRANT_SCOPE = 'OperationalReport'
 
+async function listOrganizations() {
+  const organizations: GovernmentEntityResponse[] = []
+  const pageSize = 100
+  for (let page = 1; ; page++) {
+    const rows = await listGovernmentEntities(page, pageSize)
+    organizations.push(...rows)
+    if (rows.length < pageSize) return organizations
+  }
+}
+
 export function CrossEntityGrantsPage() {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const { headingRef, ...action } = useAdminRowAction<string>()
   const [grants, setGrants] = useState<CrossEntityGrantResponse[]>([])
   const [entities, setEntities] = useState<GovernmentEntityResponse[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<{ key: string; detail?: string } | null>(null)
   const [sourceId, setSourceId] = useState('')
   const [targetId, setTargetId] = useState('')
   const [creating, setCreating] = useState(false)
+  const organizations = new Map(entities.map((entity) => [entity.id, entity]))
 
   const entityName = (id: string) => {
-    const entity = entities.find((item) => item.id === id)
+    const entity = organizations.get(id)
     if (!entity) {
       return id
     }
-    return `${entity.code} (${entity.nameEn})`
+    const name = i18n.language === 'ar' ? entity.nameAr || entity.nameEn : entity.nameEn || entity.nameAr
+    return `${entity.code} (${name})`
   }
+  const scopeName = (scope: string) => t(`platform.grants.scopes.${scope}`, { defaultValue: scope })
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -36,16 +52,16 @@ export function CrossEntityGrantsPage() {
     try {
       const [grantRows, entityRows] = await Promise.all([
         listCrossEntityGrants(),
-        listGovernmentEntities(),
+        listOrganizations(),
       ])
       setGrants(grantRows)
       setEntities(entityRows)
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('platform.grants.loadFailed'))
+      setError({ key: 'platform.grants.loadFailed', detail: err instanceof ApiError ? err.message : undefined })
     } finally {
       setLoading(false)
     }
-  }, [t])
+  }, [])
 
   useEffect(() => {
     void load()
@@ -53,6 +69,7 @@ export function CrossEntityGrantsPage() {
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault()
+    if (creating || action.selection) return
     setCreating(true)
     setError(null)
     try {
@@ -65,20 +82,15 @@ export function CrossEntityGrantsPage() {
       setTargetId('')
       await load()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('platform.grants.createFailed'))
+      setError({ key: 'platform.grants.createFailed', detail: err instanceof ApiError ? err.message : undefined })
     } finally {
       setCreating(false)
     }
   }
 
-  const handleRevoke = async (id: string) => {
-    setError(null)
-    try {
-      await revokeCrossEntityGrant(id)
-      await load()
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : t('platform.grants.revokeFailed'))
-    }
+  async function revoke(id: string) {
+    await revokeCrossEntityGrant(id)
+    setGrants((rows) => rows.filter((grant) => grant.id !== id))
   }
 
   if (loading) {
@@ -87,12 +99,12 @@ export function CrossEntityGrantsPage() {
 
   return (
     <section className="page">
-      <h1 className="page__title">{t('platform.grants.title')}</h1>
+      <h1 ref={headingRef} className="page__title" tabIndex={-1}>{t('platform.grants.title')}</h1>
       <p className="page__lead">{t('platform.grants.description')}</p>
 
       {error ? (
         <p className="form-card__error" role="alert">
-          {error}
+          {error.detail ?? t(error.key)}
         </p>
       ) : null}
 
@@ -113,7 +125,7 @@ export function CrossEntityGrantsPage() {
               <option value="">{t('platform.grants.selectPlaceholder')}</option>
               {entities.map((entity) => (
                 <option key={entity.id} value={entity.id}>
-                  {entity.code} — {entity.nameEn}
+                  {entityName(entity.id)}
                 </option>
               ))}
             </select>
@@ -132,18 +144,19 @@ export function CrossEntityGrantsPage() {
               <option value="">{t('platform.grants.selectPlaceholder')}</option>
               {entities.map((entity) => (
                 <option key={entity.id} value={entity.id}>
-                  {entity.code} — {entity.nameEn}
+                  {entityName(entity.id)}
                 </option>
               ))}
             </select>
           </div>
         </div>
-        <p className="page__meta">{t('platform.grants.scopeNote', { scope: GRANT_SCOPE })}</p>
-        <button type="submit" className="btn btn--primary" disabled={creating}>
+        <p className="page__meta">{t('platform.grants.scopeNote', { scope: scopeName(GRANT_SCOPE) })}</p>
+        <button type="submit" className="btn btn--primary" disabled={creating || action.selection !== null}>
           {creating ? t('common.loading') : t('platform.grants.createAction')}
         </button>
       </form>
 
+      <AdminActionSuccess message={action.success} />
       <div className="data-table-wrap">
         <table className="data-table">
           <thead>
@@ -160,22 +173,45 @@ export function CrossEntityGrantsPage() {
                 <td colSpan={4}>{t('platform.grants.empty')}</td>
               </tr>
             ) : (
-              grants.map((grant) => (
-                <tr key={grant.id}>
-                  <td>{entityName(grant.sourceGovernmentEntityId)}</td>
-                  <td>{entityName(grant.targetGovernmentEntityId)}</td>
-                  <td>{grant.scope}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="btn btn--secondary"
-                      onClick={() => void handleRevoke(grant.id)}
-                    >
-                      {t('platform.grants.revokeAction')}
-                    </button>
-                  </td>
-                </tr>
-              ))
+              grants.map((grant) => {
+                const selected = action.selection === grant.id
+                const source = entityName(grant.sourceGovernmentEntityId)
+                const target = entityName(grant.targetGovernmentEntityId)
+                const scope = scopeName(grant.scope)
+                return (
+                  <Fragment key={grant.id}>
+                    <tr>
+                      <td><bdi>{source}</bdi></td>
+                      <td><bdi>{target}</bdi></td>
+                      <td>{scope}</td>
+                      <td>
+                        <button type="button" className="btn btn--secondary" disabled={creating || action.selection !== null}
+                          aria-expanded={selected} aria-controls={selected ? action.panelId : undefined}
+                          onClick={(event) => action.open(grant.id, event.currentTarget)}>
+                          {t('platform.grants.revokeAction')}
+                        </button>
+                      </td>
+                    </tr>
+                    {selected ? (
+                      <tr className="admin-row-panel-row">
+                        <td colSpan={4}>
+                          <AdminRowAction id={action.panelId} title={t('platform.grants.revokeHeading')}
+                            confirmLabel={t('platform.grants.revokeAction')} busy={action.phase === 'pending'} destructive
+                            error={action.phase === 'failed' ? t('platform.grants.revokeFailed') : undefined}
+                            onCancel={action.cancel} onConfirm={() => action.submit(() => revoke(grant.id), 'platform.grants.revoked')}>
+                            <dl className="admin-action-details">
+                              <div><dt>{t('platform.grants.sourceEntity')}</dt><dd><bdi>{source}</bdi></dd></div>
+                              <div><dt>{t('platform.grants.targetEntity')}</dt><dd><bdi>{target}</bdi></dd></div>
+                              <div><dt>{t('platform.grants.scope')}</dt><dd>{scope}</dd></div>
+                            </dl>
+                            <p>{t('platform.grants.revokeDescription')}</p>
+                          </AdminRowAction>
+                        </td>
+                      </tr>
+                    ) : null}
+                  </Fragment>
+                )
+              })
             )}
           </tbody>
         </table>

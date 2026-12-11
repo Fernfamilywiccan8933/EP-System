@@ -129,6 +129,12 @@
     "promptBanner": "حدد سياق عمل لاستخدام ميزات نطاق الجهة.",
     "openPicker": "فتح محدد السياق"
   },
+  "adminActions": {
+    "saveChanges": "حفظ التغييرات",
+    "cancel": "إلغاء",
+    "working": "جارٍ تطبيق التغييرات…",
+    "status": { "Active": "نشطة", "Revoked": "ملغاة", "Suspended": "معلّقة" }
+  },
   "platform": {
     "entities": {
       "title": "الجهات الحكومية",
@@ -140,8 +146,10 @@
       "name": "الاسم",
       "status": "الحالة",
       "createAction": "إنشاء جهة",
-      "suspendAction": "تعليق",
-      "alreadySuspended": "معلّقة",
+      "suspendAction": "تعليق الجهة",
+      "suspendHeading": "هل تريد تعليق هذه الجهة الحكومية؟",
+      "suspendDescription": "سيفقد الأعضاء حق الوصول إلى هذه الجهة الحكومية.",
+      "suspended": "تم تعليق الجهة الحكومية.",
       "empty": "لا توجد جهات.",
       "loadFailed": "تعذر تحميل الجهات.",
       "createFailed": "تعذر إنشاء الجهة.",
@@ -157,7 +165,11 @@
       "selectPlaceholder": "اختر…",
       "scopeNote": "التفويضات تستخدم النطاق \"{{scope}}\".",
       "createAction": "إنشاء تفويض",
-      "revokeAction": "إلغاء",
+      "revokeAction": "إلغاء التفويض",
+      "revokeHeading": "هل تريد إلغاء هذا التفويض بين الجهات؟",
+      "revokeDescription": "سيُزال إذن الوصول الممنوح لهذا النطاق.",
+      "revoked": "تم إلغاء التفويض بين الجهات.",
+      "scopes": { "OperationalReport": "تقرير تشغيلي" },
       "empty": "لا توجد تفويضات.",
       "loadFailed": "تعذر تحميل التفويضات.",
       "createFailed": "تعذر إنشاء التفويض.",
@@ -181,7 +193,13 @@
       "status": "الحالة",
       "roles": "الأدوار",
       "addAction": "إضافة عضوية",
-      "revokeAction": "إلغاء",
+      "editRoles": "تعديل الأدوار",
+      "noRoles": "لا توجد أدوار مسندة",
+      "rolesSaved": "تم حفظ أدوار العضوية.",
+      "revokeAction": "إلغاء العضوية",
+      "revokeHeading": "هل تريد إلغاء هذه العضوية؟",
+      "revokeDescription": "سيفقد هذا العضو حق الوصول إلى الجهة الحكومية.",
+      "revoked": "تم إلغاء العضوية.",
       "empty": "لا توجد عضويات.",
       "requiresContext": "حدد سياق جهة حكومية قبل إدارة المستخدمين.",
       "loadFailed": "تعذر تحميل العضويات.",
@@ -211,6 +229,7 @@
     "TenderCreator": "منشئ المناقصات",
     "BidOpeningOfficer": "مسؤول فتح العروض",
     "FinancialReviewer": "مراجع مالي",
-    "AwardApprover": "معتمد الترسية"
+    "AwardApprover": "معتمد الترسية",
+    "AuthorizedAuditor": "مدقق مخوّل"
   }
 }

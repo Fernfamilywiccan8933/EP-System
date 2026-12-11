@@ -129,6 +129,12 @@
     "promptBanner": "Select a working context to use entity-scoped features.",
     "openPicker": "Open context picker"
   },
+  "adminActions": {
+    "saveChanges": "Save changes",
+    "cancel": "Cancel",
+    "working": "Applying changes…",
+    "status": { "Active": "Active", "Revoked": "Revoked", "Suspended": "Suspended" }
+  },
   "platform": {
     "entities": {
       "title": "Government entities",
@@ -140,8 +146,10 @@
       "name": "Name",
       "status": "Status",
       "createAction": "Create entity",
-      "suspendAction": "Suspend",
-      "alreadySuspended": "Suspended",
+      "suspendAction": "Suspend entity",
+      "suspendHeading": "Suspend this government entity?",
+      "suspendDescription": "Members will lose access to this government entity.",
+      "suspended": "Government entity suspended.",
       "empty": "No entities found.",
       "loadFailed": "Could not load entities.",
       "createFailed": "Could not create entity.",
@@ -157,7 +165,11 @@
       "selectPlaceholder": "Select…",
       "scopeNote": "Grants use scope \"{{scope}}\".",
       "createAction": "Create grant",
-      "revokeAction": "Revoke",
+      "revokeAction": "Revoke grant",
+      "revokeHeading": "Revoke this cross-entity grant?",
+      "revokeDescription": "This removes the access granted for this scope.",
+      "revoked": "Cross-entity grant revoked.",
+      "scopes": { "OperationalReport": "Operational report" },
       "empty": "No grants found.",
       "loadFailed": "Could not load grants.",
       "createFailed": "Could not create grant.",
@@ -181,7 +193,13 @@
       "status": "Status",
       "roles": "Roles",
       "addAction": "Add membership",
-      "revokeAction": "Revoke",
+      "editRoles": "Edit roles",
+      "noRoles": "No roles assigned",
+      "rolesSaved": "Membership roles saved.",
+      "revokeAction": "Revoke membership",
+      "revokeHeading": "Revoke this membership?",
+      "revokeDescription": "This member will lose access to the government entity.",
+      "revoked": "Membership revoked.",
       "empty": "No memberships found.",
       "requiresContext": "Select a government entity context before managing users.",
       "loadFailed": "Could not load memberships.",
@@ -211,6 +229,7 @@
     "TenderCreator": "Tender creator",
     "BidOpeningOfficer": "Bid opening officer",
     "FinancialReviewer": "Financial reviewer",
-    "AwardApprover": "Award approver"
+    "AwardApprover": "Award approver",
+    "AuthorizedAuditor": "Authorized auditor"
   }
 }
