@@ -1,5 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text.Json;
 using EProcurement.Application.Auditing;
 using EProcurement.Application.Bids;
 using EProcurement.Application.Rbac;
@@ -16,9 +19,11 @@ using EProcurement.Infrastructure.Tenancy;
 using EProcurement.IntegrationTests.Database;
 using EProcurement.IntegrationTests.Phase1;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
@@ -158,7 +163,9 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var clock = new TestClock(now.AddMinutes(10));
         using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
         using var factory = baseFactory.WithWebHostBuilder(builder =>
-            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(clock)));
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["BidDocuments:EncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) }))
+                .ConfigureTestServices(services => services.AddSingleton<TimeProvider>(clock)));
         var eligibleEntity = await CreateEntityAsync(factory);
         var unregisteredEntity = await CreateEntityAsync(factory);
         var expiredEntity = await CreateEntityAsync(factory);
@@ -223,6 +230,40 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         using var wrongReceipt = await session.SendAsync(HttpMethod.Get, wrongBidPath);
         Assert.Equal(HttpStatusCode.Forbidden, wrongReceipt.StatusCode);
 
+        using var fileClient = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        fileClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        var technical = "%PDF-1.7 technical test"u8.ToArray();
+        var financial = "%PDF-1.7 financial test"u8.ToArray();
+        var technicalPath = $"{bidPath}/documents/technical";
+        var financialPath = $"{bidPath}/documents/financial";
+        using var missingDocuments = await session.SendAsync(HttpMethod.Post, bidPath);
+        Assert.Equal(HttpStatusCode.Conflict, missingDocuments.StatusCode);
+        Assert.Contains("both technical and financial", await missingDocuments.Content.ReadAsStringAsync());
+        using var wrongType = await UploadPdfAsync(fileClient, technicalPath, technical, "text/plain");
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, wrongType.StatusCode);
+        using var invalidPdf = await UploadPdfAsync(fileClient, technicalPath, "not a PDF"u8.ToArray());
+        Assert.Equal(HttpStatusCode.BadRequest, invalidPdf.StatusCode);
+        using var unknownEnvelope = await UploadPdfAsync(fileClient, $"{bidPath}/documents/2", technical);
+        Assert.Equal(HttpStatusCode.NotFound, unknownEnvelope.StatusCode);
+        using var tooLarge = await UploadPdfAsync(fileClient, technicalPath, new byte[IBidDocumentService.MaxBytes + 1]);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, tooLarge.StatusCode);
+        using var firstUpload = await UploadPdfAsync(fileClient, technicalPath, "%PDF-1.7 old technical draft"u8.ToArray());
+        Assert.Equal(HttpStatusCode.OK, firstUpload.StatusCode);
+        using var missingFinancial = await session.SendAsync(HttpMethod.Post, bidPath);
+        Assert.Equal(HttpStatusCode.Conflict, missingFinancial.StatusCode);
+        using var replaced = await UploadPdfAsync(fileClient, technicalPath, technical);
+        Assert.Equal(HttpStatusCode.OK, replaced.StatusCode);
+        var technicalReceipt = await replaced.Content.ReadFromJsonAsync<BidDocumentReceipt>();
+        Assert.NotNull(technicalReceipt);
+        Assert.Equal((await firstUpload.Content.ReadFromJsonAsync<BidDocumentReceipt>())!.Id, technicalReceipt.Id);
+        using var financialUpload = await UploadPdfAsync(fileClient, financialPath, financial);
+        Assert.Equal(HttpStatusCode.OK, financialUpload.StatusCode);
+        using var crossSupplierFile = await fileClient.GetAsync($"{wrongBidPath}/documents/financial");
+        Assert.Equal(HttpStatusCode.Forbidden, crossSupplierFile.StatusCode);
+        var (officer, _) = await CreateActorAsync(factory, eligibleEntity, RoleNames.BidOpeningOfficer);
+        using var preOpeningDownload = await officer.SendAsync(HttpMethod.Get, financialPath);
+        Assert.Equal(HttpStatusCode.Forbidden, preOpeningDownload.StatusCode);
+
         var attempts = await Task.WhenAll(
             session.SendAsync(HttpMethod.Post, bidPath), session.SendAsync(HttpMethod.Post, bidPath));
         using var submitted = Assert.Single(attempts, result => result.StatusCode == HttpStatusCode.Created);
@@ -236,6 +277,31 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         using var ownBid = await session.SendAsync(HttpMethod.Get, bidPath);
         Assert.Equal(HttpStatusCode.OK, ownBid.StatusCode);
         Assert.Equal(receipt, await ownBid.Content.ReadFromJsonAsync<BidReceipt>());
+
+        using var lockedUpload = await UploadPdfAsync(fileClient, financialPath, technical);
+        Assert.Equal(HttpStatusCode.Conflict, lockedUpload.StatusCode);
+        using var technicalDownload = await fileClient.GetAsync(technicalPath);
+        Assert.Equal(HttpStatusCode.OK, technicalDownload.StatusCode);
+        Assert.True(technicalDownload.Headers.CacheControl?.NoStore);
+        Assert.Equal("attachment", technicalDownload.Content.Headers.ContentDisposition?.DispositionType);
+        Assert.Equal(technical, await technicalDownload.Content.ReadAsByteArrayAsync());
+        using var financialDownload = await fileClient.GetAsync(financialPath);
+        Assert.Equal(HttpStatusCode.OK, financialDownload.StatusCode);
+        Assert.Equal(financial, await financialDownload.Content.ReadAsByteArrayAsync());
+        await using (var db = CreateDb(fixture.BootstrapConnectionString))
+        {
+            var encrypted = await db.BidDocuments.Where(document => document.TenderId == allowed.Id).ToListAsync();
+            Assert.Equal(2, encrypted.Count);
+            Assert.All(encrypted, entry => Assert.False(entry.EncryptedContent.AsSpan().StartsWith("%PDF-"u8)));
+            var events = await db.AuditLogs.Where(entry => entry.ResourceId == technicalReceipt.Id.ToString("D")).ToListAsync();
+            Assert.Equal(2, events.Count(entry => entry.Action == AuditActions.Supplier.BidDocumentUploaded));
+            var download = Assert.Single(events, entry => entry.Action == AuditActions.Supplier.BidDocumentDownloaded);
+            Assert.Equal(eligibleEntity, download.GovernmentEntityId);
+            Assert.NotNull(download.ActorUserId);
+            using var metadata = JsonDocument.Parse(download.MetadataJson!);
+            Assert.Equal(receipt.Id, metadata.RootElement.GetProperty("bidId").GetGuid());
+            Assert.Equal("Technical", metadata.RootElement.GetProperty("envelope").GetString());
+        }
 
         using var listed = await session.SendAsync(HttpMethod.Get, path);
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
@@ -264,7 +330,14 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         await uow.CommitAsync();
         await uow.BeginSupplierTransactionAsync(otherSupplierId);
         Assert.Empty(await runtime.Bids.AsNoTracking().ToListAsync());
+        Assert.Empty(await runtime.BidDocuments.AsNoTracking().ToListAsync());
         await uow.CommitAsync();
+        await uow.BeginSupplierTransactionAsync(supplierId);
+        var sealedUpdate = await Assert.ThrowsAsync<PostgresException>(() => runtime.BidDocuments
+            .Where(document => document.Id == technicalReceipt.Id)
+            .ExecuteUpdateAsync(update => update.SetProperty(document => document.UploadedAtUtc, clock.UtcNow)));
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, sealedUpdate.SqlState);
+        await uow.RollbackAsync();
 
         var laterIssuer = await CreateEntityAsync(factory);
         var atUpperBound = BuildTender(eligibleEntity, now.AddMinutes(1), published: true);
@@ -326,7 +399,16 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         using var lateBid = await session.SendAsync(HttpMethod.Post, $"{path}/{expired.Id}/bid");
         Assert.Equal(HttpStatusCode.Conflict, lateBid.StatusCode);
         Assert.Contains("deadline has passed", await lateBid.Content.ReadAsStringAsync());
+        var urgentBidPath = $"{path}/{urgent.Id}/bid";
+        using var urgentTechnical = await UploadPdfAsync(fileClient, $"{urgentBidPath}/documents/technical", technical);
+        using var urgentFinancial = await UploadPdfAsync(fileClient, $"{urgentBidPath}/documents/financial", financial);
+        Assert.Equal(HttpStatusCode.OK, urgentTechnical.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, urgentFinancial.StatusCode);
         clock.UtcNow = urgent.SubmissionDeadlineUtc;
+        using var deadlineUpload = await UploadPdfAsync(fileClient, $"{urgentBidPath}/documents/technical", technical);
+        Assert.Equal(HttpStatusCode.Conflict, deadlineUpload.StatusCode);
+        using var unopenedAfterClose = await officer.SendAsync(HttpMethod.Get, $"{urgentBidPath}/documents/technical");
+        Assert.Equal(HttpStatusCode.Forbidden, unopenedAfterClose.StatusCode);
         using var boundaryBid = await session.SendAsync(HttpMethod.Post, $"{path}/{urgent.Id}/bid");
         Assert.Equal(HttpStatusCode.Conflict, boundaryBid.StatusCode);
         Assert.Contains("deadline has passed", await boundaryBid.Content.ReadAsStringAsync());
@@ -348,6 +430,14 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var rejected = await Assert.ThrowsAsync<DbUpdateException>(() => runtime.SaveChangesAsync());
         Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, Assert.IsType<PostgresException>(rejected.InnerException).SqlState);
         await uow.RollbackAsync();
+    }
+
+    private static async Task<HttpResponseMessage> UploadPdfAsync(HttpClient client, string path, byte[] bytes,
+        string contentType = "application/pdf")
+    {
+        using var content = new ByteArrayContent(bytes);
+        content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
+        return await client.PutAsync(path, content);
     }
 
     [Fact]

@@ -11,6 +11,10 @@ public static class ErrorCodes
     public const string TooManyRequests = "too_many_requests";
     public const string Unauthorized = "unauthorized";
     public const string TenderNotDraft = "tender_not_draft";
+    public const string BidDocumentsRequired = "bid_documents_required";
+    public const string BidDocumentInvalid = "bid_document_invalid";
+    public const string BidDocumentTooLarge = "bid_document_too_large";
+    public const string BidDocumentStorageUnavailable = "bid_document_storage_unavailable";
     public const string BidDeadlinePassed = "bid_deadline_passed";
     public const string BidAlreadySubmitted = "bid_already_submitted";
     public const string BidSubmissionUnavailable = "bid_submission_unavailable";

@@ -106,6 +106,47 @@ namespace EProcurement.Infrastructure.Migrations
                     b.ToTable("Bids");
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Bids.BidDocument", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("EncryptedContent")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Envelope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UploadedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("GovernmentEntityId", "TenderId");
+
+                    b.HasIndex("SupplierId", "TenderId", "Envelope")
+                        .IsUnique();
+
+                    b.ToTable("BidDocuments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_BidDocuments_ContentLength", "octet_length(\"EncryptedContent\") BETWEEN 33 AND 5242908");
+
+                            t.HasCheckConstraint("CK_BidDocuments_Envelope", "\"Envelope\" IN ('Technical', 'Financial')");
+                        });
+                });
+
             modelBuilder.Entity("EProcurement.Domain.Grants.CrossEntityGrant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1323,6 +1364,22 @@ namespace EProcurement.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("EProcurement.Domain.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EProcurement.Domain.Tenders.Tender", null)
+                        .WithMany()
+                        .HasForeignKey("GovernmentEntityId", "TenderId")
+                        .HasPrincipalKey("GovernmentEntityId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Bids.BidDocument", b =>
+                {
                     b.HasOne("EProcurement.Domain.Suppliers.Supplier", null)
                         .WithMany()
                         .HasForeignKey("SupplierId")

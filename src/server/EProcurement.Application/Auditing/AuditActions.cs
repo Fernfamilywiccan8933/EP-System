@@ -40,6 +40,8 @@ public static class AuditActions
     public static class Supplier
     {
         public const string MembershipCreated = "supplier.membership.created";
+        public const string BidDocumentUploaded = "supplier.bid_document.uploaded";
+        public const string BidDocumentDownloaded = "supplier.bid_document.downloaded";
     }
 
     public static IReadOnlyList<string> Authentication { get; } =
@@ -77,6 +79,8 @@ public static class AuditActions
     public static IReadOnlyList<string> SupplierMutations { get; } =
     [
         Supplier.MembershipCreated,
+        Supplier.BidDocumentUploaded,
+        Supplier.BidDocumentDownloaded,
     ];
 
     public static IReadOnlyList<string> All { get; } =

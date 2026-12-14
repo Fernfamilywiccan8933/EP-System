@@ -17,6 +17,7 @@ public sealed class BidService(
     public async Task<BidReceipt> SubmitAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken)
     {
         var userId = RequireSupplier(supplierId);
+        await BidWriteLock.AcquireAsync(db, supplierId, tenderId, cancellationToken);
         var tender = await PublishedTenderService.EligibleTenders(db, supplierId, clock.GetUtcNow())
             .Where(item => item.Tender.Id == tenderId)
             .Select(item => new { item.Tender.GovernmentEntityId, item.Tender.SubmissionDeadlineUtc })
@@ -26,6 +27,18 @@ public sealed class BidService(
         if (now >= tender.SubmissionDeadlineUtc)
         {
             throw new AppException(409, ErrorCodes.BidDeadlinePassed, "The bid submission deadline has passed.");
+        }
+
+        if (await db.Bids.AnyAsync(bid => bid.SupplierId == supplierId && bid.TenderId == tenderId, cancellationToken))
+        {
+            throw new AppException(409, ErrorCodes.BidAlreadySubmitted, "Your organization already submitted a final bid for this tender.");
+        }
+
+        var documentCount = await db.BidDocuments.CountAsync(document => document.SupplierId == supplierId
+            && document.TenderId == tenderId, cancellationToken);
+        if (documentCount != 2)
+        {
+            throw new AppException(409, ErrorCodes.BidDocumentsRequired, "Upload both technical and financial documents before submitting.");
         }
 
         var bid = new Bid
@@ -53,6 +66,7 @@ public sealed class BidService(
             throw new AppException(409, ErrorCodes.BidSubmissionUnavailable, "Bid submission is no longer available for this tender.");
         }
 
+        await unitOfWork.CommitAsync(cancellationToken);
         return new BidReceipt(bid.Id, tenderId, supplierId, bid.SubmittedAtUtc);
     }
 

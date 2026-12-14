@@ -6,7 +6,7 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 
 - **Phase 1 complete.** Sign-in, session rotation, context switching, role-based permissions, membership administration, platform audit, and Arabic and English navigation are available.
 - **Phase 2 underway.** Staff can draft, edit, and publish tenders in Arabic and English. Eligible suppliers can browse published tenders and read their details in either language. PostgreSQL row-level security enforces tenant and supplier access to tender content.
-- **Bid submission API.** Eligible supplier organizations can register one immutable final bid per tender and retrieve their receipt. Drafts and sealed file handling follow in the delivery plan, along with separate technical and financial openings, 60% technical and 40% price scoring, awards, and AI advisory.
+- **Bid submission and sealed envelopes.** Eligible supplier organizations can save technical and financial PDFs, submit one immutable final bid per tender, and retrieve their files and receipt. The supplier screens and separate opening workflow follow in the delivery plan.
 
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
@@ -147,11 +147,17 @@ An active supplier member with `supplier.tenders.view_published` can list and re
 
 Apply the database migrations before using `/api/supplier/organizations/{supplierOrganizationId}/tenders/{tenderId}/bid`.
 
-- `POST` requires `supplier.bids.submit`. Send an empty body. The API derives the supplier and submitter from the active authenticated context and returns `201 Created` with the receipt URL and `id`, `tenderId`, `supplierId`, and `submittedAtUtc`.
+- `POST` requires `supplier.bids.submit` and both envelope files. Send an empty body. The API derives the supplier and submitter from the active authenticated context, locks the envelope files, and returns `201 Created` with the receipt URL and `id`, `tenderId`, `supplierId`, and `submittedAtUtc`.
 - Only published tenders from active entities with a current supplier registration are eligible. Unavailable tenders return `404`. A duplicate final submission or a submission at or after the deadline returns `409`.
 - `GET` requires `supplier.bids.view_own` and returns the active supplier organization's receipt, including after the deadline. Requests for a different supplier organization return `403`.
 
-This endpoint records final submission metadata. Drafts, technical and financial files, and the supplier submission screens are scheduled for later days.
+### Technical and financial documents
+
+Use `/documents/technical` or `/documents/financial` under the bid route.
+
+- `PUT` accepts raw PDF bytes with `Content-Type: application/pdf`, up to 5 MiB per envelope. The active eligible supplier can replace a draft file until final submission or closing, whichever comes first.
+- `GET` requires `supplier.bids.view_own` and returns that supplier's file as a private, non-cacheable attachment. Opening and committee access are scheduled separately.
+- Before using the file API, set `BidDocuments__EncryptionKey` to a persistent, secret Base64-encoded 32-byte key in the API environment. Use the same key after restarts. See [ADR-003](docs/adr/ADR-003-bid-document-encryption.md) for storage and setup.
 
 ## Frontend
 
