@@ -392,11 +392,11 @@ it('restores supplier availability and sort, and displays deadline-based status 
   })
 
   let tender = await screen.findByRole('link', { name: 'Procurement' })
-  expect(within(tender.closest('li')!).getByText('Closed')).toBeVisible()
+  expect(within(tender.closest('tr')!).getByText('Closed')).toBeVisible()
   await user.selectOptions(screen.getByLabelText('Availability'), 'Open')
   await user.selectOptions(screen.getByLabelText('Sort by'), 'ClosingSoonest')
   tender = await screen.findByRole('link', { name: 'Procurement' })
-  expect(within(tender.closest('li')!).getByText('Open')).toBeVisible()
+  expect(within(tender.closest('tr')!).getByText('Open')).toBeVisible()
   expect(requests.at(-1)?.toString()).toBe('page=1&availability=Open&sort=ClosingSoonest')
   await user.click(tender)
   expect(await screen.findByRole('heading', { level: 1, name: 'Procurement' })).toBeVisible()

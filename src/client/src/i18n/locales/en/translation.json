@@ -1,4 +1,43 @@
 {
+  "command": {
+    "events": {
+      "platform": {
+        "entity": {
+          "created": "Entity created",
+          "updated": "Entity updated",
+          "suspended": "Entity suspended"
+        },
+        "cross_entity_grant": {
+          "created": "Cross-entity grant created",
+          "revoked": "Cross-entity grant revoked"
+        }
+      }
+    },
+    "information": "Tender information",
+    "settings": "Publication settings",
+    "brand": "E-Procurement",
+    "product": "System",
+    "search": "Search pages…",
+    "noPages": "No matching pages",
+    "close": "Close",
+    "overview": "Operations overview",
+    "timeline": "Submission timeline",
+    "activity": "Activity stream",
+    "register": "Tender register",
+    "view": "View all",
+    "tender": "Tender",
+    "issuer": "Procuring entity",
+    "status": "Status",
+    "deadline": "Deadline",
+    "evaluation": "In evaluation",
+    "awarded": "Awarded",
+    "unavailable": "Unavailable",
+    "scope": "Latest {{count}} tenders",
+    "none": "No upcoming published deadlines in this selection.",
+    "noActivity": "No activity recorded.",
+    "restricted": "Activity requires platform audit access.",
+    "failure": "Activity could not be loaded."
+  },
   "app": {
     "title": "E-Procurement System",
     "description": "Government electronic procurement and tender management platform. Multi-entity support, bilingual operations, and secure procurement workflows.",

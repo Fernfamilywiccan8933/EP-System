@@ -1,3 +1,4 @@
+import { BookOpen, CalendarDays } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom'
@@ -136,15 +137,11 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
       </Link>
       <h1 className="page__title">{t(tender ? 'tenders.edit' : 'tenders.create')}</h1>
       <p className="page__lead">{t('tenders.draftHint')}</p>
-      <form ref={form} className="tender-form" noValidate onSubmit={(event) => { void save(event) }}>
-        <TenderReadiness ready={ready} actions={{ en: translationAction('en'), ar: translationAction('ar'),
-          deadline: <button className="btn btn--secondary" type="button" disabled={saving} onClick={() => focusField('deadline')}>
-            {t('tenders.readiness.setDeadline')}
-          </button>,
-        }} />
-        <div className="tender-translations">
+      <form ref={form} className="tender-form editor" noValidate onSubmit={(event) => { void save(event) }}>
+        <div className="panel information">
+          <h2><BookOpen size={17} />{t('command.information')}</h2>
           {tenderLanguages.map((language) => (
-            <fieldset key={language} className="tender-fieldset" disabled={saving}>
+            <fieldset key={language} dir={direction(language)} className="tender-fieldset" disabled={saving}>
               <legend>{t(`tenders.languages.${language}`)}</legend>
               {textFields.map((field) => {
                 const name = `${language}-${field}` as const
@@ -158,7 +155,7 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
                 return (
                   <div className="form-field" key={field}>
                     <label className="form-field__label" htmlFor={id}>{t(`tenders.${field}Label.${language}`)}</label>
-                    {field === 'title' ? <input {...inputProps} maxLength={maxTenderTitleLength} /> : <textarea {...inputProps} rows={5} />}
+                    {field === 'title' ? <input {...inputProps} maxLength={maxTenderTitleLength} /> : <textarea {...inputProps} rows={3} />}
                     <TenderFieldError id={`${id}-error`} error={error} />
                   </div>
                 )
@@ -166,14 +163,22 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
             </fieldset>
           ))}
         </div>
-        <DeadlineField value={deadline} onChange={changeDeadline} disabled={saving} error={errors.deadline} />
-        {unchanged ? <p className="tender-hint" role="status">{t('tenders.nothingToSave')}</p> : null}
-        {error ? <TenderError error={error} action="saveFailed" /> : null}
-        <div className="tender-actions">
-          <button type="submit" className="btn btn--primary" disabled={saving}>
-            {saving ? t('common.loading') : t('tenders.saveDraft')}
-          </button>
-          <Link to={back} className="tender-back">{t('tenders.cancel')}</Link>
+        <div className="panel settings">
+          <h2><CalendarDays size={17} />{t('command.settings')}</h2>
+          <TenderReadiness ready={ready} actions={{ en: translationAction('en'), ar: translationAction('ar'),
+            deadline: <button className="btn btn--secondary" type="button" disabled={saving} onClick={() => focusField('deadline')}>
+              {t('tenders.readiness.setDeadline')}
+            </button>,
+          }} />
+          <DeadlineField value={deadline} onChange={changeDeadline} disabled={saving} error={errors.deadline} />
+          {unchanged ? <p className="tender-hint" role="status">{t('tenders.nothingToSave')}</p> : null}
+          {error ? <TenderError error={error} action="saveFailed" /> : null}
+          <div className="tender-actions">
+            <button type="submit" className="btn btn--primary" disabled={saving}>
+              {saving ? t('common.loading') : t('tenders.saveDraft')}
+            </button>
+            <Link to={back} className="tender-back">{t('tenders.cancel')}</Link>
+          </div>
         </div>
       </form>
       <dialog ref={dialog} className="draft-leave-dialog" aria-labelledby={`${formId}-leave-title`}

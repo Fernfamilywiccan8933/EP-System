@@ -1,3 +1,5 @@
+import { ScrollableTable } from '../components/ScrollableTable'
+import { StatusBadge } from '../components/StatusBadge'
 import { Fragment, type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ENTITY_MEMBERSHIP_ROLES } from '../api/permissions'
@@ -113,7 +115,7 @@ function EntityMemberships({ entityId }: { entityId: string }) {
 
   return (
     <section className="page">
-      <h1 ref={headingRef} className="page__title" tabIndex={-1}>{t('entity.memberships.title')}</h1>
+      <h1 id="admin-heading" ref={headingRef} className="page__title" tabIndex={-1}>{t('entity.memberships.title')}</h1>
       <p className="page__lead">{t('entity.memberships.description')}</p>
 
       {error ? (
@@ -145,7 +147,7 @@ function EntityMemberships({ entityId }: { entityId: string }) {
       </form>
 
       <AdminActionSuccess message={action.success} />
-      <div className="data-table-wrap">
+      <ScrollableTable labelledBy="admin-heading">
         <table className="data-table">
           <thead>
             <tr>
@@ -173,7 +175,7 @@ function EntityMemberships({ entityId }: { entityId: string }) {
                   <Fragment key={membership.id}>
                     <tr>
                       <th scope="row" className="admin-row-label"><bdi>{membership.email}</bdi></th>
-                      <td>{t(`adminActions.status.${membership.status}`, { defaultValue: membership.status })}</td>
+                      <td><StatusBadge status={membership.status} /></td>
                       <td>{orderedRoles || t('entity.memberships.noRoles')}</td>
                       <td>
                         {editable ? (
@@ -222,7 +224,7 @@ function EntityMemberships({ entityId }: { entityId: string }) {
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>
     </section>
   )
 }

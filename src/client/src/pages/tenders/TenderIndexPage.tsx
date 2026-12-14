@@ -11,8 +11,11 @@ import { useAuth } from '../../auth/AuthContext'
 import { ForbiddenPanel } from '../../components/ForbiddenPanel'
 import { LoadingPanel } from '../../components/LoadingPanel'
 import { Pagination } from '../../components/Pagination'
-import { SupplierTenderStatus, TenderDate, TenderError, TenderStatusBadge } from './TenderElements'
-import { direction, languageFor, translated } from './tenderPresentation'
+import { Plus } from 'lucide-react'
+import { useActiveOrganization } from '../../auth/organizations'
+import { TenderRegister } from './TenderRegister'
+import { TenderError } from './TenderElements'
+import { languageFor } from './tenderPresentation'
 import { useTenderClock } from './useTenderClock'
 
 const entityIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -43,7 +46,7 @@ type FilterKey = 'status' | 'issuingEntityId' | 'closingDate' | 'availability' |
 
 function TenderIndex({ contextId, supplier }: { contextId: string; supplier: boolean }) {
   const { t, i18n } = useTranslation()
-  const locale = languageFor(i18n.language)
+  const organization = useActiveOrganization(i18n.language)
   const { hasPermission } = useAuth()
   const { search } = useLocation()
   const [query, setQuery] = useSearchParams()
@@ -98,10 +101,10 @@ function TenderIndex({ contextId, supplier }: { contextId: string; supplier: boo
   return (
     <section className="page tender-page" data-tender-results-pending={state.status === 'loading' ? '' : undefined}>
       <header className="tender-heading">
-        <h1 className="page__title">{t(supplier ? 'tenders.supplierHeading' : 'tenders.entityHeading')}</h1>
+        <h1 id="tender-index" className="page__title">{t(supplier ? 'tenders.supplierHeading' : 'tenders.entityHeading')}</h1>
         {!supplier && hasPermission(Permissions.entityTendersCreate) ? (
           <Link className="btn btn--primary tender-button-link" to={{ pathname: `${basePath}/new`, search }}>
-            {t('tenders.create')}
+            <Plus size={17} />{t('tenders.create')}
           </Link>
         ) : null}
       </header>
@@ -154,27 +157,8 @@ function TenderIndex({ contextId, supplier }: { contextId: string; supplier: boo
       {state.status === 'loading' && <LoadingPanel />}
       {state.status === 'failed' && <TenderError error={state.error} retry={retry} />}
       {result && (result.items.length > 0 ? (
-        <ul className="tender-list" role="list">
-          {result.items.map((item) => {
-            const title = translated(item.titles, locale)
-            return (
-              <li className="tender-list__item" key={item.id}>
-                <div>
-                  <h2><Link to={{ pathname: `${basePath}/${item.id}`, search }} data-tender-id={item.id}
-                    lang={title?.language} dir={title ? direction(title.language) : undefined}>
-                    {title?.title ?? t('tenders.untitled')}
-                  </Link></h2>
-                  {'entityNameEn' in item ? <p>{locale === 'ar' ? item.entityNameAr : item.entityNameEn}</p> : null}
-                </div>
-                <div className="tender-list__meta">
-                  <span>{t('tenders.deadline')} <TenderDate value={item.submissionDeadlineUtc} exact={supplier} /></span>
-                  {'status' in item ? <TenderStatusBadge status={item.status} />
-                    : <SupplierTenderStatus deadline={item.submissionDeadlineUtc} now={now} />}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        <TenderRegister items={result.items} basePath={basePath} search={search} issuer={organization?.name}
+          now={now} labelledBy="tender-index" />
       ) : (
         <div className="state-panel" role="status">
           <p className="state-panel__title">

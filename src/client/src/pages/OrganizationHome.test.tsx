@@ -17,12 +17,12 @@ const supplier = {
 }
 const copy = {
   en: {
-    home: 'Welcome', create: 'Create tender', browse: 'Browse published tenders', audit: 'View audit log',
+    home: 'Operations overview', create: 'Create tender', browse: 'Browse published tenders', audit: 'View audit log',
     choose: 'Choose organization', pending: 'No organization selected', platform: 'Platform scope',
     current: 'Current organization', switchEntity: 'Use this entity', switchSupplier: 'Use this supplier', direction: 'ltr',
   },
   ar: {
-    home: 'مرحباً', create: 'إنشاء مناقصة', browse: 'تصفح المناقصات المنشورة', audit: 'عرض سجل التدقيق',
+    home: 'نظرة عامة على العمليات', create: 'إنشاء مناقصة', browse: 'تصفح المناقصات المنشورة', audit: 'عرض سجل التدقيق',
     choose: 'اختيار جهة العمل', pending: 'لم تُحدَّد جهة عمل', platform: 'نطاق المنصة',
     current: 'جهة العمل الحالية', switchEntity: 'استخدم هذه الجهة', switchSupplier: 'استخدم هذا المورد', direction: 'rtl',
   },
@@ -53,6 +53,17 @@ function renderHome(initialWorkspace: Workspace) {
       workspace = path.endsWith('/entity') ? 'entity' : 'supplier'
       return Response.json({ accessToken: 'new-token' })
     }
+    if (path.endsWith('/tenders')) return Response.json({
+      hasNextPage: false,
+      items: [{
+        id: 'record', titles: [{ language: 'en', title: 'School supplies' }],
+        submissionDeadlineUtc: '2099-01-01T00:00:00Z',
+        ...(workspace === 'entity' ? { status: 'Draft' } : { entityNameEn: entity.nameEn, entityNameAr: entity.nameAr }),
+      }],
+    })
+    if (path.endsWith('/audit-logs')) return Response.json({ items: [{
+      id: 'event', occurredAtUtc: '2026-01-01T12:00:00Z', action: 'platform.entity.created', resourceType: 'Entity',
+    }] })
     return new Response(null, { status: 404 })
   }))
   renderTestApp()
@@ -69,6 +80,18 @@ describe.each(['en', 'ar'] as const)('organization workspace in %s', (locale) =>
   const labels = copy[locale]
   const entityName = locale === 'en' ? entity.nameEn : entity.nameAr
   const supplierName = locale === 'en' ? supplier.legalName : supplier.legalNameAr
+
+  it('scopes the register and metrics to the active workspace', async () => {
+    await changeAppLocale(locale)
+    renderHome('entity')
+    const main = within(await screen.findByRole('main'))
+    const record = await main.findByRole('link', { name: 'School supplies' })
+    expect(record).toHaveAttribute('href', '/entity/tenders/record')
+    expect(await main.findByText(locale === 'ar' ? 'إنشاء جهة حكومية' : 'Entity created')).toBeVisible()
+    const drafts = main.getByRole('link', { name: locale === 'ar' ? /مسودة/ : /Draft/ })
+    expect(drafts).toHaveAttribute('href', '/entity/tenders?status=Draft')
+    expect(drafts).toHaveTextContent(new Intl.NumberFormat(locale, { minimumIntegerDigits: 2 }).format(1))
+  })
 
   it('uses the selected organization and refreshed permissions when switching in either direction', async () => {
     await changeAppLocale(locale)

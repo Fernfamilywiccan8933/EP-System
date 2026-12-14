@@ -1,3 +1,4 @@
+import { StatusBadge } from '../../components/StatusBadge'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../../api/httpClient'
@@ -28,13 +29,13 @@ export function TenderError({ error, retry, action = 'loadFailed' }: {
 
 export function TenderStatusBadge({ status }: { status: TenderStatus }) {
   const { t } = useTranslation()
-  return <span className={`tender-status tender-status--${status.toLowerCase()}`}>{t(`tenders.status.${status}`)}</span>
+  return <StatusBadge status={status} label={t(`tenders.status.${status}`)} />
 }
 
 export function SupplierTenderStatus({ deadline, now }: { deadline: string; now: number }) {
   const { t } = useTranslation()
   const status: SupplierTenderAvailability = Date.parse(deadline) > now ? 'Open' : 'Closed'
-  return <span className={`tender-status tender-status--${status.toLowerCase()}`}>{t(`tenders.availability.${status}`)}</span>
+  return <StatusBadge status={status} label={t(`tenders.availability.${status}`)} />
 }
 
 export function TenderDate({ value, exact = false }: { value: string; exact?: boolean }) {

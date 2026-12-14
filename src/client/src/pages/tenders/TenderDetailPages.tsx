@@ -77,6 +77,7 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
   return (
     <section className="page tender-page">
       <Link className="tender-back" to={{ pathname: '/entity/tenders', search }}>{t('tenders.backToList')}</Link>
+      <bdi className="reference" dir="ltr">{tender.id}</bdi>
       <header className="tender-heading">
         <div>
           <h1 className="page__title" lang={title?.language} dir={title ? direction(title.language) : undefined}>
@@ -90,17 +91,19 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
       {isDraft && !canReviewPublication ? (
         <TenderReadiness ready={ready} actions={tender.canEdit ? { en: addTranslation('en'), ar: addTranslation('ar') } : undefined} />
       ) : null}
-      <TenderDates deadline={tender.submissionDeadlineUtc} published={tender.publishedAtUtc} />
-      <div className="tender-translations">
-        {tender.translations.map((translation) => (
-          <article className="tender-panel" key={translation.language}>
-            <h2>{t(`tenders.languages.${translation.language}`)}</h2>
-            <div lang={translation.language} dir={direction(translation.language)}>
-              <h3>{translation.title}</h3>
-              <p className="tender-description">{translation.description}</p>
-            </div>
-          </article>
-        ))}
+      <div className="detail-grid">
+        <TenderDates deadline={tender.submissionDeadlineUtc} published={tender.publishedAtUtc} />
+        <div className="tender-translations">
+          {tender.translations.map((translation) => (
+            <article className="tender-panel" key={translation.language}>
+              <h2>{t(`tenders.languages.${translation.language}`)}</h2>
+              <div lang={translation.language} dir={direction(translation.language)}>
+                <h3>{translation.title}</h3>
+                <p className="tender-description">{translation.description}</p>
+              </div>
+            </article>
+          ))}
+        </div>
       </div>
       {canReviewPublication ? <PublishForm entityId={entityId} tender={tender} now={now}
         onPublished={(result) => { setTender(result); setPublished(true) }} />
@@ -207,19 +210,22 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
   return (
     <section className="page tender-page">
       {back}
+      <bdi className="reference" dir="ltr">{tender.id}</bdi>
       <header>
         <p className="tender-hint">{locale === 'ar' ? tender.entityNameAr : tender.entityNameEn}</p>
         <h1 className="page__title" lang={translation?.language} dir={translation ? direction(translation.language) : undefined}>
           {translation?.title ?? t('tenders.untitled')}
         </h1>
       </header>
-      <TenderDates deadline={tender.submissionDeadlineUtc} published={tender.publishedAtUtc} supplierTime={now} />
-      {translation ? (
-        <article className="tender-panel">
-          <h2>{t('tenders.descriptionHeading')}</h2>
-          <p className="tender-description" lang={translation.language} dir={direction(translation.language)}>{translation.description}</p>
-        </article>
-      ) : null}
+      <div className="detail-grid">
+        <TenderDates deadline={tender.submissionDeadlineUtc} published={tender.publishedAtUtc} supplierTime={now} />
+        {translation ? (
+          <article className="tender-panel">
+            <h2>{t('tenders.descriptionHeading')}</h2>
+            <p className="tender-description" lang={translation.language} dir={direction(translation.language)}>{translation.description}</p>
+          </article>
+        ) : null}
+      </div>
     </section>
   )
 }

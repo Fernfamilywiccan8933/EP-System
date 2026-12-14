@@ -40,10 +40,11 @@ export function PlatformAuditPage() {
             </tr>
           </thead>
           <tbody>
+            {!data.items.length && <tr><td colSpan={3}>{t('command.noActivity')}</td></tr>}
             {data.items.map((row) => (
               <tr key={row.id}>
                 <td><time dateTime={row.occurredAtUtc}>{formatDate.format(new Date(row.occurredAtUtc))}</time></td>
-                <td className="data-table__wrap-text"><bdi dir="ltr">{row.action}</bdi></td>
+                <td className="data-table__wrap-text"><bdi className="audit-action" dir="ltr">{row.action}</bdi></td>
                 <td className="data-table__wrap-text">
                   <bdi dir="ltr">{row.resourceType}</bdi>
                   {row.resourceId ? <bdi dir="ltr" className="text-muted data-table__secondary">{row.resourceId}</bdi> : null}

@@ -1,3 +1,4 @@
+import { StatusBadge } from '../components/StatusBadge'
 import { Fragment, type FormEvent, useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/httpClient'
@@ -86,7 +87,7 @@ export function PlatformEntitiesPage() {
                 {t('platform.entities.code')}
               </label>
               <input
-                id="entity-code"
+                id="entity-code" dir="ltr"
                 className="form-field__input"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
@@ -98,7 +99,7 @@ export function PlatformEntitiesPage() {
                 {t('platform.entities.nameEn')}
               </label>
               <input
-                id="entity-name-en"
+                id="entity-name-en" dir="ltr"
                 className="form-field__input"
                 value={nameEn}
                 onChange={(e) => setNameEn(e.target.value)}
@@ -161,9 +162,9 @@ export function PlatformEntitiesPage() {
                 return (
                   <Fragment key={entity.id}>
                     <tr>
-                      <td className="data-table__wrap-text"><bdi>{entity.code}</bdi></td>
+                      <td className="data-table__wrap-text"><bdi className="reference" dir="ltr">{entity.code}</bdi></td>
                       <th scope="row" className="admin-row-label data-table__wrap-text"><bdi>{displayName(entity)}</bdi></th>
-                      <td>{t(`adminActions.status.${entity.status}`, { defaultValue: entity.status })}</td>
+                      <td><StatusBadge status={entity.status} /></td>
                       {canSuspend ? (
                         <td>
                           {entity.status === 'Active' ? (

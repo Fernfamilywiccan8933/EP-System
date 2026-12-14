@@ -191,6 +191,6 @@ describe('Sign-in destination', () => {
     expect(home).toHaveAttribute('href', '/')
     expect(requests).toHaveLength(0)
     await user.click(home)
-    expect(await screen.findByRole('heading', { name: 'Welcome' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: 'Operations overview' })).toBeVisible()
   })
 })

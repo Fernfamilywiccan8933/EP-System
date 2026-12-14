@@ -1,3 +1,4 @@
+import { StatusBadge } from '../components/StatusBadge'
 import { type FormEvent, useCallback, useEffect, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { SUPPLIER_MEMBERSHIP_ROLES } from '../api/permissions'
@@ -116,11 +117,12 @@ export function SupplierMembershipsPage() {
             </tr>
           </thead>
           <tbody>
+            {!error && !memberships.length && <tr><td colSpan={3}>{t('entity.memberships.empty')}</td></tr>}
             {memberships.map((membership) => (
               <tr key={membership.id}>
                 <td className="data-table__wrap-text"><bdi dir="ltr">{membership.email}</bdi></td>
                 <td>{listFormat.format(membership.roles.map(roleLabel))}</td>
-                <td>{t(`adminActions.status.${membership.status}`, { defaultValue: membership.status })}</td>
+                <td><StatusBadge status={membership.status} /></td>
               </tr>
             ))}
           </tbody>

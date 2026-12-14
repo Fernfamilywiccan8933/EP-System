@@ -1,3 +1,4 @@
+import { ScrollableTable } from '../components/ScrollableTable'
 import { Fragment, type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/httpClient'
@@ -99,7 +100,7 @@ export function CrossEntityGrantsPage() {
 
   return (
     <section className="page">
-      <h1 ref={headingRef} className="page__title" tabIndex={-1}>{t('platform.grants.title')}</h1>
+      <h1 id="admin-heading" ref={headingRef} className="page__title" tabIndex={-1}>{t('platform.grants.title')}</h1>
       <p className="page__lead">{t('platform.grants.description')}</p>
 
       {error ? (
@@ -157,7 +158,7 @@ export function CrossEntityGrantsPage() {
       </form>
 
       <AdminActionSuccess message={action.success} />
-      <div className="data-table-wrap">
+      <ScrollableTable labelledBy="admin-heading">
         <table className="data-table">
           <thead>
             <tr>
@@ -215,7 +216,7 @@ export function CrossEntityGrantsPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>
     </section>
   )
 }

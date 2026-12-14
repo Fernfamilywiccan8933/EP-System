@@ -1,3 +1,4 @@
+import { Activity } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
@@ -51,6 +52,7 @@ export function LoginPage() {
         <LanguageSwitcher />
       </header>
       <main className="login-page__main">
+        <Activity size={38} aria-hidden />
         <h1 className="login-page__title" data-browser-title={t('auth.signIn')}>{t('app.title')}</h1>
         <p className="login-page__subtitle">{t('auth.signInSubtitle')}</p>
         <form className="form-card" onSubmit={(e) => void handleSubmit(e)}>
@@ -61,7 +63,7 @@ export function LoginPage() {
             <input
               id="login-email"
               name="email"
-              type="email"
+              type="email" dir="ltr"
               autoComplete="username"
               className="form-field__input"
               value={email}
