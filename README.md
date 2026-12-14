@@ -6,7 +6,7 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 
 - **Phase 1 complete.** Sign-in, session rotation, context switching, role-based permissions, membership administration, platform audit, and Arabic and English navigation are available.
 - **Phase 2 underway.** Staff can draft, edit, and publish tenders in Arabic and English. Eligible suppliers can browse published tenders and read their details in either language. PostgreSQL row-level security enforces tenant and supplier access to tender content.
-- **Bid submission and sealed envelopes.** Eligible supplier organizations can save technical and financial PDFs, submit one immutable final bid per tender, and retrieve their files and receipt. The supplier screens and separate opening workflow follow in the delivery plan.
+- **Bilingual bid submission and sealed envelopes.** Eligible suppliers can open a published tender, save technical and financial PDFs, submit a final bid, and retrieve their files and receipt in English or Arabic. The separate opening workflow follows in the delivery plan.
 
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
@@ -157,6 +157,7 @@ Use `/documents/technical` or `/documents/financial` under the bid route.
 
 - `PUT` accepts raw PDF bytes with `Content-Type: application/pdf`, up to 5 MiB per envelope. The active eligible supplier can replace a draft file until final submission or closing, whichever comes first.
 - `GET` requires `supplier.bids.view_own` and returns that supplier's file as a private, non-cacheable attachment. Opening and committee access are scheduled separately.
+- `GET /documents` under the bid route returns the active supplier's saved envelope metadata and final receipt, if one exists. Reloading the tender page restores this state without downloading the PDFs.
 - Before using the file API, set `BidDocuments__EncryptionKey` to a persistent, secret Base64-encoded 32-byte key in the API environment. Use the same key after restarts. See [ADR-003](docs/adr/ADR-003-bid-document-encryption.md) for storage and setup.
 
 ## Frontend

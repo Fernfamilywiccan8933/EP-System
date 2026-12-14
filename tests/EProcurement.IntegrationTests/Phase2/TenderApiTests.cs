@@ -432,6 +432,105 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         await uow.RollbackAsync();
     }
 
+    [Fact]
+    public async Task TwoSuppliersOnOneTender_KeepEnvelopesAndReceiptsSeparate()
+    {
+        using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
+        using var factory = baseFactory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["BidDocuments:EncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) })));
+        var entityId = await CreateEntityAsync(factory);
+        var (publisher, _) = await CreateActorAsync(factory, entityId, RoleNames.ProcurementOfficer);
+        var tenders = Tenders(entityId);
+        using var created = await publisher.SendAsync(HttpMethod.Post, tenders,
+            new TenderDraftRequest(DateTimeOffset.UtcNow.AddHours(2), [English, Arabic]));
+        var tender = await ReadTenderAsync(created, HttpStatusCode.Created);
+        using var published = await publisher.SendAsync(HttpMethod.Post, $"{tenders}/{tender.Id}/publish");
+        Assert.Equal(HttpStatusCode.OK, published.StatusCode);
+
+        var alpha = await RegisterSupplierSessionAsync();
+        var beta = await RegisterSupplierSessionAsync();
+        var alphaReceipt = await SubmitAsync(alpha, "alpha", "en");
+        using var betaDraft = await beta.Session.SendAsync(HttpMethod.Get, $"{beta.Path}/documents");
+        var betaWorkspace = await betaDraft.Content.ReadFromJsonAsync<BidWorkspace>();
+        Assert.NotNull(betaWorkspace);
+        Assert.Empty(betaWorkspace.Documents);
+        Assert.Null(betaWorkspace.Receipt);
+        using var denied = await beta.Session.SendAsync(HttpMethod.Get, $"{alpha.Path}/documents/financial");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        var betaReceipt = await SubmitAsync(beta, "beta", "ar");
+        Assert.NotEqual(alphaReceipt.Id, betaReceipt.Id);
+        Assert.Equal(alpha.Id, alphaReceipt.SupplierId);
+        Assert.Equal(beta.Id, betaReceipt.SupplierId);
+
+        async Task<(Guid Id, ApiSession Session, string Path)> RegisterSupplierSessionAsync()
+        {
+            var id = Guid.NewGuid();
+            var email = await CreateUserAsync(factory);
+            await using var db = CreateDb(fixture.BootstrapConnectionString);
+            var userId = await db.Users.Where(user => user.Email == email).Select(user => user.Id).SingleAsync();
+            var memberId = Guid.NewGuid();
+            db.Suppliers.Add(new Supplier
+            {
+                Id = id, Code = $"SUP-{id:N}", LegalName = $"Supplier {id:N}", CreatedAtUtc = DateTimeOffset.UtcNow,
+            });
+            db.SupplierMemberships.Add(new SupplierMembership
+            {
+                Id = memberId, SupplierId = id, UserId = userId, Status = MembershipStatus.Active,
+                CreatedAtUtc = DateTimeOffset.UtcNow,
+            });
+            db.SupplierMembershipRoles.Add(new SupplierMembershipRole
+            {
+                Id = Guid.NewGuid(), SupplierMembershipId = memberId,
+                RoleDefinitionId = RbacCatalog.GetRole(RoleNames.SupplierUser).Id,
+            });
+            db.EntitySupplierRegistrations.Add(new EntitySupplierRegistration
+            {
+                GovernmentEntityId = entityId, SupplierId = id, IsActive = true,
+            });
+            await db.SaveChangesAsync();
+            var session = new ApiSession(factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false }));
+            await session.LoginAsync(email);
+            using var active = await session.SendAsync(HttpMethod.Post, "/api/auth/context/supplier", new { supplierId = id });
+            Assert.Equal(HttpStatusCode.OK, active.StatusCode);
+            await session.ReadTokenAsync(active);
+            return (id, session, $"/api/supplier/organizations/{id}/tenders/{tender.Id}/bid");
+        }
+
+        async Task<BidReceipt> SubmitAsync((Guid Id, ApiSession Session, string Path) supplier, string marker, string language)
+        {
+            using var files = factory.CreateClient();
+            files.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", supplier.Session.AccessToken);
+            files.DefaultRequestHeaders.AcceptLanguage.ParseAdd(language);
+            var documents = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (var envelope in new[] { "technical", "financial" })
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes($"%PDF-1.7 {marker} {envelope}");
+                documents.Add(envelope, bytes);
+                using var uploaded = await UploadPdfAsync(files, $"{supplier.Path}/documents/{envelope}", bytes);
+                Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
+            }
+
+            using var final = await supplier.Session.SendAsync(HttpMethod.Post, supplier.Path);
+            Assert.Equal(HttpStatusCode.Created, final.StatusCode);
+            var receipt = await final.Content.ReadFromJsonAsync<BidReceipt>();
+            Assert.NotNull(receipt);
+            using var workspaceResponse = await files.GetAsync($"{supplier.Path}/documents");
+            var workspace = await workspaceResponse.Content.ReadFromJsonAsync<BidWorkspace>();
+            Assert.NotNull(workspace);
+            Assert.Equal(receipt, workspace.Receipt);
+            Assert.Equal(2, workspace.Documents.Count);
+            foreach (var (envelope, bytes) in documents)
+            {
+                using var file = await files.GetAsync($"{supplier.Path}/documents/{envelope}");
+                Assert.Equal(HttpStatusCode.OK, file.StatusCode);
+                Assert.Equal(bytes, await file.Content.ReadAsByteArrayAsync());
+            }
+
+            return receipt;
+        }
+    }
+
     private static async Task<HttpResponseMessage> UploadPdfAsync(HttpClient client, string path, byte[] bytes,
         string contentType = "application/pdf")
     {

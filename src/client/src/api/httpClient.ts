@@ -61,6 +61,7 @@ async function parseProblem(response: Response): Promise<ProblemDetails | undefi
 export type ApiFetchOptions = RequestInit & {
   skipAuth?: boolean
   skipRefreshRetry?: boolean
+  responseType?: 'blob'
 }
 
 export async function apiFetch<T>(
@@ -112,6 +113,10 @@ export async function apiFetch<T>(
     const problem = await parseProblem(response)
     const message = problem?.title ?? problem?.detail ?? response.statusText
     throw new ApiError(response.status, message, problem)
+  }
+
+  if (options.responseType === 'blob') {
+    return (await response.blob()) as T
   }
 
   const contentType = response.headers.get('content-type') ?? ''

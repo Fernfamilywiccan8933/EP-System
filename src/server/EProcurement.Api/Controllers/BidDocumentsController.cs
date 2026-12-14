@@ -7,10 +7,17 @@ using Microsoft.AspNetCore.Mvc;
 namespace EProcurement.Api.Controllers;
 
 [ApiController]
-[Route("api/supplier/organizations/{supplierOrganizationId:guid}/tenders/{tenderId:guid}/bid/documents/{envelope}")]
+[Route("api/supplier/organizations/{supplierOrganizationId:guid}/tenders/{tenderId:guid}/bid/documents")]
 public sealed class BidDocumentsController(IBidDocumentService documents) : ControllerBase
 {
-    [HttpPut]
+    [HttpGet]
+    [Authorize(Policy = PermissionNames.SupplierBidsViewOwn)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<ActionResult<BidWorkspace>> GetWorkspace(Guid supplierOrganizationId, Guid tenderId,
+        CancellationToken cancellationToken) =>
+        Ok(await documents.GetWorkspaceAsync(supplierOrganizationId, tenderId, cancellationToken));
+
+    [HttpPut("{envelope}")]
     [Authorize(Policy = PermissionNames.SupplierBidsSubmit)]
     [RequestSizeLimit(IBidDocumentService.MaxBytes)]
     public async Task<ActionResult<BidDocumentReceipt>> Upload(Guid supplierOrganizationId, Guid tenderId, string envelope,
@@ -41,7 +48,7 @@ public sealed class BidDocumentsController(IBidDocumentService documents) : Cont
         }
     }
 
-    [HttpGet]
+    [HttpGet("{envelope}")]
     [Authorize(Policy = PermissionNames.SupplierBidsViewOwn)]
     public async Task<IActionResult> Download(Guid supplierOrganizationId, Guid tenderId, string envelope,
         CancellationToken cancellationToken)

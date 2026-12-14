@@ -1,3 +1,4 @@
+import { SupplierBidPanel } from './SupplierBidPanel'
 import { useCallback, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams } from 'react-router-dom'
@@ -190,6 +191,7 @@ export function SupplierTenderPage() {
 function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; tenderId: string }) {
   const { t, i18n } = useTranslation()
   const { search } = useLocation()
+  const { hasPermission } = useAuth()
   const load = useCallback((signal: AbortSignal) => getSupplierTender(supplierId, tenderId, signal), [supplierId, tenderId])
   const { state, retry } = useApiRequest(load)
   const now = useTenderClock()
@@ -226,6 +228,8 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
           </article>
         ) : null}
       </div>
+      {hasPermission(Permissions.supplierBidsViewOwn) && <SupplierBidPanel supplierId={supplierId} tenderId={tenderId}
+        deadline={tender.submissionDeadlineUtc} now={now} canSubmit={hasPermission(Permissions.supplierBidsSubmit)} />}
     </section>
   )
 }

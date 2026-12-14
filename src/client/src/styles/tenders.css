@@ -242,3 +242,24 @@
     grid-template-columns: 1fr;
   }
 }
+
+.bid-panel,
+.bid-receipt {
+  display: grid;
+  gap: var(--gap);
+}
+.bid-envelope {
+  align-content: start;
+}
+.bid-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.bid-panel__actions .btn {
+  white-space: normal;
+}
+.bid-envelope input[type='file'] {
+  min-inline-size: 0;
+}

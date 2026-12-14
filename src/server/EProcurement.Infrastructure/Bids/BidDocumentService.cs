@@ -16,6 +16,25 @@ internal sealed class BidDocumentService(
     ApplicationDbContext db, ITenantContext tenant, IRequestContext request, IUnitOfWork unitOfWork,
     IAuditService audit, BidDocumentEncryption encryption, TimeProvider clock) : IBidDocumentService
 {
+    public async Task<BidWorkspace> GetWorkspaceAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        RequireSupplier(supplierId);
+        var receipt = await db.Bids.Where(bid => bid.SupplierId == supplierId && bid.TenderId == tenderId)
+            .Select(bid => new BidReceipt(bid.Id, bid.TenderId, bid.SupplierId, bid.SubmittedAtUtc))
+            .SingleOrDefaultAsync(cancellationToken);
+
+        if (receipt is null && !await PublishedTenderService.EligibleTenders(db, supplierId, clock.GetUtcNow())
+                .AnyAsync(item => item.Tender.Id == tenderId, cancellationToken))
+        {
+            throw NotFound();
+        }
+
+        var files = await db.BidDocuments.Where(document => document.SupplierId == supplierId && document.TenderId == tenderId)
+            .Select(document => new { document.Id, document.Envelope, document.UploadedAtUtc }).ToListAsync(cancellationToken);
+        return new BidWorkspace(receipt, files.Select(file =>
+            new BidDocumentReceipt(file.Id, file.Envelope.ToString(), file.UploadedAtUtc)).ToArray());
+    }
+
     public async Task<BidDocumentReceipt> UploadAsync(Guid supplierId, Guid tenderId, BidEnvelope envelope,
         Stream content, CancellationToken cancellationToken)
     {

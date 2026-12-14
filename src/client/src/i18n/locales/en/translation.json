@@ -1,4 +1,52 @@
 {
+  "bids": {
+    "heading": "Your bid",
+    "receipt": "Submission receipt",
+    "reference": "Bid reference",
+    "organization": "Supplier organization",
+    "submittedAt": "Submitted at",
+    "locked": "Your final bid is locked. You can still download your files.",
+    "closed": "The submission deadline has passed.",
+    "readOnly": "Your role can view bid files and receipts.",
+    "instructions": "Upload one PDF per envelope (up to 5 MiB each). Save both files before submitting your final bid.",
+    "technical": "Technical envelope",
+    "financial": "Financial envelope",
+    "clear": {
+      "technical": "Clear technical selection",
+      "financial": "Clear financial selection"
+    },
+    "choose": {
+      "technical": "Choose technical PDF",
+      "financial": "Choose financial PDF"
+    },
+    "upload": {
+      "technical": "Upload technical PDF",
+      "financial": "Upload financial PDF"
+    },
+    "download": {
+      "technical": "Download technical PDF",
+      "financial": "Download financial PDF"
+    },
+    "uploadedAt": "Uploaded",
+    "noFile": "No file uploaded",
+    "submit": "Submit final bid",
+    "confirmTitle": "Submit your final bid?",
+    "confirmText": "This submits both envelopes for {{organization}} and locks the files.",
+    "confirm": "Confirm final submission",
+    "uploadPending": "Uploading PDF…",
+    "submitPending": "Submitting final bid…",
+    "downloadPending": "Downloading PDF…",
+    "uploaded": "{{envelope}} uploaded.",
+    "submitted": "Final bid submitted.",
+    "loadFailed": "Could not load your bid. Try again.",
+    "uploadFailed": "Could not upload the PDF. Check the deadline and your bid status before retrying.",
+    "downloadFailed": "Could not download the PDF. Try again.",
+    "submitFailed": "Could not confirm submission. Check the receipt and deadline before retrying.",
+    "tooLarge": "The PDF must be 5 MiB or smaller.",
+    "invalidPdf": "Choose a non-empty PDF.",
+    "forbidden": "Your account cannot perform this action.",
+    "storageUnavailable": "Bid document storage is currently unavailable."
+  },
   "command": {
     "events": {
       "platform": {

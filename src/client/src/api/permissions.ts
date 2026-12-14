@@ -9,6 +9,8 @@ export const Permissions = {
   entityTendersPublish: 'entity.tenders.publish',
   supplierUsersManage: 'supplier.users.manage',
   supplierTendersViewPublished: 'supplier.tenders.view_published',
+  supplierBidsSubmit: 'supplier.bids.submit',
+  supplierBidsViewOwn: 'supplier.bids.view_own',
 } as const
 
 export function canAccessPlatformEntities(permissions: readonly string[]): boolean {
