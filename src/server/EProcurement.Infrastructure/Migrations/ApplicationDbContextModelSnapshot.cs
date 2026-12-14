@@ -73,6 +73,39 @@ namespace EProcurement.Infrastructure.Migrations
                     b.ToTable("AuditLogs", (string)null);
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Bids.Bid", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("SubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("SubmittedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenderId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SubmittedByUserId");
+
+                    b.HasIndex("GovernmentEntityId", "TenderId");
+
+                    b.HasIndex("SupplierId", "TenderId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Bids_Supplier_Tender");
+
+                    b.ToTable("Bids");
+                });
+
             modelBuilder.Entity("EProcurement.Domain.Grants.CrossEntityGrant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1280,6 +1313,28 @@ namespace EProcurement.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("GovernmentEntityId")
                         .OnDelete(DeleteBehavior.SetNull);
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Bids.Bid", b =>
+                {
+                    b.HasOne("EProcurement.Infrastructure.Identity.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("SubmittedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EProcurement.Domain.Suppliers.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EProcurement.Domain.Tenders.Tender", null)
+                        .WithMany()
+                        .HasForeignKey("GovernmentEntityId", "TenderId")
+                        .HasPrincipalKey("GovernmentEntityId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EProcurement.Domain.Grants.CrossEntityGrant", b =>

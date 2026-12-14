@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using EProcurement.Application.Auditing;
+using EProcurement.Application.Bids;
 using EProcurement.Application.Rbac;
 using EProcurement.Application.Tenancy;
 using EProcurement.Application.Tenders;
+using EProcurement.Domain.Bids;
 using EProcurement.Domain.Membership;
 using EProcurement.Domain.Suppliers;
 using EProcurement.Domain.Tenancy;
@@ -18,6 +20,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 
 namespace EProcurement.IntegrationTests.Phase2;
 
@@ -151,13 +154,16 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     [Fact]
     public async Task SupplierCatalog_RequiresPublishedTenderAndCurrentRegistration()
     {
-        using var factory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
+        var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeSeconds());
+        var clock = new TestClock(now.AddMinutes(10));
+        using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
+        using var factory = baseFactory.WithWebHostBuilder(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(clock)));
         var eligibleEntity = await CreateEntityAsync(factory);
         var unregisteredEntity = await CreateEntityAsync(factory);
         var expiredEntity = await CreateEntityAsync(factory);
         var inactiveEntity = await CreateEntityAsync(factory);
         var suspendedEntity = await CreateEntityAsync(factory, GovernmentEntityStatus.Suspended);
-        var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddMinutes(-10).ToUnixTimeSeconds());
         var allowed = BuildTender(eligibleEntity, now, published: true);
         var hidden = new[]
         {
@@ -208,6 +214,29 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         using var wrongOrganization = await session.SendAsync(HttpMethod.Get, $"/api/supplier/organizations/{otherSupplierId}/tenders");
         Assert.Equal(HttpStatusCode.Forbidden, wrongOrganization.StatusCode);
 
+        var bidPath = $"{path}/{allowed.Id}/bid";
+        var wrongBidPath = $"/api/supplier/organizations/{otherSupplierId}/tenders/{allowed.Id}/bid";
+        using var anonymousBid = await session.SendAsync(HttpMethod.Post, bidPath, bearer: false);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousBid.StatusCode);
+        using var wrongBid = await session.SendAsync(HttpMethod.Post, wrongBidPath);
+        Assert.Equal(HttpStatusCode.Forbidden, wrongBid.StatusCode);
+        using var wrongReceipt = await session.SendAsync(HttpMethod.Get, wrongBidPath);
+        Assert.Equal(HttpStatusCode.Forbidden, wrongReceipt.StatusCode);
+
+        var attempts = await Task.WhenAll(
+            session.SendAsync(HttpMethod.Post, bidPath), session.SendAsync(HttpMethod.Post, bidPath));
+        using var submitted = Assert.Single(attempts, result => result.StatusCode == HttpStatusCode.Created);
+        using var duplicate = Assert.Single(attempts, result => result.StatusCode == HttpStatusCode.Conflict);
+        Assert.Contains("already submitted a final bid", await duplicate.Content.ReadAsStringAsync());
+        Assert.EndsWith(bidPath, submitted.Headers.Location?.ToString());
+        var receipt = await submitted.Content.ReadFromJsonAsync<BidReceipt>();
+        Assert.NotNull(receipt);
+        Assert.Equal(allowed.Id, receipt.TenderId);
+        Assert.Equal(supplierId, receipt.SupplierId);
+        using var ownBid = await session.SendAsync(HttpMethod.Get, bidPath);
+        Assert.Equal(HttpStatusCode.OK, ownBid.StatusCode);
+        Assert.Equal(receipt, await ownBid.Content.ReadFromJsonAsync<BidReceipt>());
+
         using var listed = await session.SendAsync(HttpMethod.Get, path);
         Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
         var page = await listed.Content.ReadFromJsonAsync<TenderPage<PublishedTenderListItem>>();
@@ -220,6 +249,8 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         {
             using var unavailable = await session.SendAsync(HttpMethod.Get, $"{path}/{tender.Id}");
             Assert.Equal(HttpStatusCode.NotFound, unavailable.StatusCode);
+            using var ineligibleBid = await session.SendAsync(HttpMethod.Post, $"{path}/{tender.Id}/bid");
+            Assert.Equal(HttpStatusCode.NotFound, ineligibleBid.StatusCode);
         }
 
         var tenant = new TenantContext();
@@ -229,6 +260,10 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(allowed.Id, await runtime.Tenders.IgnoreQueryFilters().Select(tender => tender.Id).SingleAsync());
         var translationIds = await runtime.TenderTranslations.IgnoreQueryFilters().Select(translation => translation.TenderId).ToListAsync();
         Assert.Equal(new[] { allowed.Id, allowed.Id }, translationIds);
+        Assert.Equal(receipt.Id, Assert.Single(await runtime.Bids.AsNoTracking().ToListAsync()).Id);
+        await uow.CommitAsync();
+        await uow.BeginSupplierTransactionAsync(otherSupplierId);
+        Assert.Empty(await runtime.Bids.AsNoTracking().ToListAsync());
         await uow.CommitAsync();
 
         var laterIssuer = await CreateEntityAsync(factory);
@@ -287,6 +322,32 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.True(open.HasNextPage);
         Assert.Equal(urgent.Id, open.Items[0].Id);
         Assert.All(open.Items, item => Assert.True(item.SubmissionDeadlineUtc > now.AddMinutes(10)));
+
+        using var lateBid = await session.SendAsync(HttpMethod.Post, $"{path}/{expired.Id}/bid");
+        Assert.Equal(HttpStatusCode.Conflict, lateBid.StatusCode);
+        Assert.Contains("deadline has passed", await lateBid.Content.ReadAsStringAsync());
+        clock.UtcNow = urgent.SubmissionDeadlineUtc;
+        using var boundaryBid = await session.SendAsync(HttpMethod.Post, $"{path}/{urgent.Id}/bid");
+        Assert.Equal(HttpStatusCode.Conflict, boundaryBid.StatusCode);
+        Assert.Contains("deadline has passed", await boundaryBid.Content.ReadAsStringAsync());
+        clock.UtcNow = urgent.SubmissionDeadlineUtc.AddTicks(-1);
+        using var lastInstant = await session.SendAsync(HttpMethod.Post, $"{path}/{urgent.Id}/bid");
+        Assert.Equal(HttpStatusCode.Created, lastInstant.StatusCode);
+        using var receiptAfterClose = await session.SendAsync(HttpMethod.Get, bidPath);
+        Assert.Equal(HttpStatusCode.OK, receiptAfterClose.StatusCode);
+
+        // Even a backdated INSERT through the runtime database role must fail after closing.
+        await uow.BeginSupplierTransactionAsync(supplierId);
+        var submittedBy = await runtime.Bids.Where(bid => bid.Id == receipt.Id).Select(bid => bid.SubmittedByUserId).SingleAsync();
+        runtime.Bids.Add(new Bid
+        {
+            Id = Guid.NewGuid(), GovernmentEntityId = eligibleEntity, TenderId = expired.Id,
+            SupplierId = supplierId, SubmittedByUserId = submittedBy,
+            SubmittedAtUtc = expired.SubmissionDeadlineUtc.AddMinutes(-1),
+        });
+        var rejected = await Assert.ThrowsAsync<DbUpdateException>(() => runtime.SaveChangesAsync());
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, Assert.IsType<PostgresException>(rejected.InnerException).SqlState);
+        await uow.RollbackAsync();
     }
 
     [Fact]

@@ -75,7 +75,11 @@ public sealed class PublishedTenderService(
             throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
         }
 
-        var now = clock.GetUtcNow();
+        return EligibleTenders(db, supplierId, clock.GetUtcNow());
+    }
+
+    internal static IQueryable<EligibleTender> EligibleTenders(ApplicationDbContext db, Guid supplierId, DateTimeOffset now)
+    {
         // Supplier browsing uses a separate scope. PostgreSQL independently enforces the same publication and eligibility rules.
         return from tender in db.Tenders.IgnoreQueryFilters().AsNoTracking()
                join entity in db.GovernmentEntities on tender.GovernmentEntityId equals entity.Id
@@ -86,7 +90,7 @@ public sealed class PublishedTenderService(
                select new EligibleTender { Tender = tender, Entity = entity };
     }
 
-    private sealed class EligibleTender
+    internal sealed class EligibleTender
     {
         public required Tender Tender { get; init; }
         public required GovernmentEntity Entity { get; init; }

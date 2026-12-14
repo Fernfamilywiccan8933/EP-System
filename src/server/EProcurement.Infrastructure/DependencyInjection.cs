@@ -1,3 +1,5 @@
+using EProcurement.Application.Bids;
+using EProcurement.Infrastructure.Bids;
 using EProcurement.Application.Auditing;
 using EProcurement.Application.Auth;
 using EProcurement.Application.Entities;
@@ -74,6 +76,7 @@ public static class DependencyInjection
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<ITenderService, TenderService>();
         services.AddScoped<IPublishedTenderService, PublishedTenderService>();
+        services.AddScoped<IBidService, BidService>();
         return services;
     }
 }

@@ -1,3 +1,4 @@
+using EProcurement.Domain.Bids;
 using EProcurement.Application.Tenancy;
 using EProcurement.Domain.Auditing;
 using EProcurement.Domain.Grants;
@@ -64,6 +65,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
 
     public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
 
+    public DbSet<Bid> Bids => Set<Bid>();
+
     public DbSet<Tender> Tenders => Set<Tender>();
 
     public DbSet<TenderTranslation> TenderTranslations => Set<TenderTranslation>();
@@ -89,6 +92,7 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
         modelBuilder.ApplyConfiguration(new CrossEntityGrantConfiguration());
         modelBuilder.ApplyConfiguration(new BackgroundJobConfiguration());
         modelBuilder.ApplyConfiguration(new TenderConfiguration());
+        modelBuilder.ApplyConfiguration(new BidConfiguration());
         modelBuilder.ApplyConfiguration(new TenderTranslationConfiguration());
         modelBuilder.ApplyConfiguration(new TenderRoleAssignmentConfiguration());
 

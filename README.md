@@ -6,7 +6,7 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 
 - **Phase 1 complete.** Sign-in, session rotation, context switching, role-based permissions, membership administration, platform audit, and Arabic and English navigation are available.
 - **Phase 2 underway.** Staff can draft, edit, and publish tenders in Arabic and English. Eligible suppliers can browse published tenders and read their details in either language. PostgreSQL row-level security enforces tenant and supplier access to tender content.
-- **Next milestone.** Add sealed bid submission. Separate technical and financial openings, 60% technical and 40% price scoring, awards, and AI advisory follow in the delivery plan.
+- **Bid submission API.** Eligible supplier organizations can register one immutable final bid per tender and retrieve their receipt. Drafts and sealed file handling follow in the delivery plan, along with separate technical and financial openings, 60% technical and 40% price scoring, awards, and AI advisory.
 
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
@@ -142,6 +142,16 @@ Sign in and select the active government entity. Use `/api/entities/{governmentE
 Draft requests use `submissionDeadlineUtc` (an ISO 8601 timestamp with an offset) and `translations` (objects with `language`, `title`, and `description`). The supported language codes are `ar` and `en`. Create, edit, and publish actions are audited in the same database transaction as the tender change.
 
 An active supplier member with `supplier.tenders.view_published` can list and read tenders at `/api/supplier/organizations/{supplierOrganizationId}/tenders` and `/{tenderId}` under that path. The entity must be active and the supplier's registration must be active and within its validity period. Both list endpoints accept `?page=1` and return `items` and `hasNextPage`.
+
+### Final bid registration and receipt
+
+Apply the database migrations before using `/api/supplier/organizations/{supplierOrganizationId}/tenders/{tenderId}/bid`.
+
+- `POST` requires `supplier.bids.submit`. Send an empty body. The API derives the supplier and submitter from the active authenticated context and returns `201 Created` with the receipt URL and `id`, `tenderId`, `supplierId`, and `submittedAtUtc`.
+- Only published tenders from active entities with a current supplier registration are eligible. Unavailable tenders return `404`. A duplicate final submission or a submission at or after the deadline returns `409`.
+- `GET` requires `supplier.bids.view_own` and returns the active supplier organization's receipt, including after the deadline. Requests for a different supplier organization return `403`.
+
+This endpoint records final submission metadata. Drafts, technical and financial files, and the supplier submission screens are scheduled for later days.
 
 ## Frontend
 
