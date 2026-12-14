@@ -21,23 +21,33 @@ public sealed class PlatformEntityService(
     IValidator<CreateGovernmentEntityRequest> createValidator,
     IValidator<UpdateGovernmentEntityRequest> updateValidator) : IPlatformEntityService
 {
-    public async Task<IReadOnlyList<GovernmentEntityResponse>> ListAsync(
+    public async Task<GovernmentEntityPage> ListAsync(
         int page,
         int pageSize,
+        string? search,
         CancellationToken cancellationToken = default)
     {
         await RequireAnyAsync(
             [PermissionNames.PlatformEntitiesCreate, PermissionNames.PlatformEntitiesSuspend, PermissionNames.PlatformEntitiesConfigure],
             cancellationToken).ConfigureAwait(false);
         var (normalizedPage, normalizedSize) = Normalize(page, pageSize);
-        var rows = await db.GovernmentEntities
-            .AsNoTracking()
+        var query = db.GovernmentEntities.AsNoTracking();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var pattern = "%" + search.Trim().Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            query = query.Where(entity => EF.Functions.ILike(entity.Code, pattern, "\\")
+                || EF.Functions.ILike(entity.NameEn, pattern, "\\")
+                || EF.Functions.ILike(entity.NameAr, pattern, "\\"));
+        }
+
+        var offset = (int)Math.Min((long)(normalizedPage - 1) * normalizedSize, int.MaxValue);
+        var rows = await query
             .OrderBy(entity => entity.Code)
-            .Skip((normalizedPage - 1) * normalizedSize)
-            .Take(normalizedSize)
+            .Skip(offset)
+            .Take(normalizedSize + 1)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
-        return rows.Select(Map).ToArray();
+        return new GovernmentEntityPage(rows.Take(normalizedSize).Select(Map).ToArray(), rows.Count > normalizedSize);
     }
 
     public async Task<GovernmentEntityResponse> CreateAsync(

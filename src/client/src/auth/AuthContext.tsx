@@ -34,7 +34,7 @@ type AuthContextValue = {
   capabilities: CapabilitiesResponse | null
   entityMemberships: EntityMembershipSummary[]
   supplierMemberships: SupplierMembershipSummary[]
-  login: (email: string, password: string) => Promise<{ needsContext: boolean }>
+  login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   reloadSession: () => Promise<void>
   switchEntity: (governmentEntityId: string) => Promise<void>
@@ -127,12 +127,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const payload = await loadAuthenticatedState()
         applySession(payload)
-        const needsContext =
-          (payload.entityMemberships.length > 0 ||
-            payload.supplierMemberships.length > 0) &&
-          !payload.user.activeGovernmentEntityId &&
-          !payload.user.supplierOrganizationId
-        return { needsContext }
       } catch (error) {
         await logoutRequest()
         if (error instanceof ApiError) {

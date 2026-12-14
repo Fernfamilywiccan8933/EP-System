@@ -12,6 +12,12 @@ export function listGovernmentEntities(
   return apiFetch<GovernmentEntityResponse[]>(`/api/platform/entities?${params}`)
 }
 
+export function listGovernmentEntityPage(page: number, search: string, signal: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page), pageSize: '50' })
+  if (search) params.set('search', search)
+  return apiFetch<{ items: GovernmentEntityResponse[]; hasNextPage: boolean }>(`/api/platform/entities/page?${params}`, { signal })
+}
+
 export function createGovernmentEntity(body: {
   code: string
   nameEn: string

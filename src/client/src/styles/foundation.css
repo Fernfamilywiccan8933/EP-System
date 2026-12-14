@@ -128,6 +128,11 @@
   outline-offset: -3px;
 }
 
+main h1[tabindex='-1']:focus-visible {
+  outline: 3px solid var(--focus-ring, #174473);
+  outline-offset: -3px;
+}
+
 .shell__header {
   --focus-ring: #ffcf70;
   --muted-text: #dce4ef;
@@ -382,6 +387,11 @@
   cursor: not-allowed;
 }
 
+.entity-search {
+  max-inline-size: 25rem;
+  margin-block: 0.75rem;
+}
+
 .btn--primary {
   background: #2f5a9e;
   color: #fff;
@@ -515,6 +525,13 @@
 .state-panel__body {
   margin: 0;
   color: #4a5568;
+}
+
+.state-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  margin-block-start: 0.75rem;
 }
 
 .data-table-wrap {

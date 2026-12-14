@@ -13,7 +13,9 @@
     "loading": "Loading…",
     "actions": "Actions",
     "forbiddenTitle": "Access denied",
-    "forbiddenBody": "You do not have permission to view this page.",
+    "forbiddenBody": "Your account or current organization does not have permission to view this page.",
+    "unavailableTitle": "Page unavailable",
+    "unavailableBody": "The page you tried to open could not be found.",
     "retry": "Try again",
     "pagination": {
       "previous": "Previous",
@@ -29,7 +31,8 @@
     "signingIn": "Signing in…",
     "signInSubtitle": "Use your government account credentials.",
     "logout": "Sign out",
-    "loginFailed": "Sign-in failed. Check your credentials and try again."
+    "loginFailed": "Sign-in failed. Check your credentials and try again.",
+    "continueHome": "Continue to Home"
   },
   "nav": {
     "skipToMain": "Skip to main content",
@@ -86,6 +89,12 @@
       "setDeadline": "Set deadline"
     },
     "nothingToSave": "Make a change before saving the draft.",
+    "unsaved": {
+      "title": "Unsaved draft changes",
+      "description": "If you leave this form, your unsaved changes will be lost.",
+      "keepEditing": "Keep editing",
+      "discard": "Discard changes"
+    },
     "status": {
       "Draft": "Draft",
       "Published": "Published"
@@ -101,9 +110,12 @@
     "publishedAt": "Published on",
     "untitled": "Untitled tender",
     "descriptionHeading": "Tender description",
+    "detailHeading": "Tender details",
     "emptyEntity": "No tenders are available in this entity.",
     "emptySupplier": "No published tenders are available to this supplier organization.",
     "emptyPage": "There are no tenders on this page.",
+    "availability": { "label": "Availability", "All": "All", "Open": "Open", "Closed": "Closed" },
+    "sort": { "label": "Sort by", "recent": "Recently published", "closingSoonest": "Closing soonest" },
     "filters": {
       "title": "Filter tenders",
       "status": "Tender status",
@@ -150,6 +162,7 @@
     "changeActiveOrganization": "{{organization}}. Change organization",
     "selectOrganizationNamed": "{{action}}: {{name}}",
     "switching": "Switching to {{name}}…",
+    "resumeDestination": "Choose an organization to continue to the page you were trying to open.",
     "noneSelected": "No organization selected",
     "platformOnly": "Platform scope",
     "badgeEntity": "Active government entity",
@@ -179,6 +192,8 @@
       "suspendHeading": "Suspend this government entity?",
       "suspendDescription": "Members will lose access to this government entity.",
       "suspended": "Government entity suspended.",
+      "search": "Search by entity code or name",
+      "pagination": "Government entity pages",
       "empty": "No entities found.",
       "loadFailed": "Could not load entities.",
       "createFailed": "Could not create entity.",

@@ -1,6 +1,6 @@
-import { useEffect, useId, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   createTender, updateTender, type EntityTender, type TenderLanguage,
 } from '../../api/tenderApi'
@@ -39,6 +39,31 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
   const returnQuery = new URLSearchParams(query)
   returnQuery.delete('language')
   const returnSearch = returnQuery.toString()
+  const back = { pathname: backPath, search: returnSearch }
+
+  const dirty = deadline !== originalDeadline || tenderLanguages.some((language) =>
+    textFields.some((field) => text[language][field] !== original[language][field]))
+  const savedDraft = useRef(false)
+  const blocker = useBlocker(useCallback(() => dirty && !savedDraft.current, [dirty]))
+  const dialog = useRef<HTMLDialogElement>(null)
+  const blocked = blocker.state === 'blocked'
+
+  useEffect(() => {
+    const element = dialog.current
+    if (blocked && !element?.open) element?.showModal()
+    if (!blocked && element?.open) element.close()
+  }, [blocked])
+
+  useEffect(() => {
+    if (!dirty) return
+    function warn(event: BeforeUnloadEvent) {
+      if (savedDraft.current) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
   const requestedLanguage = query.get('language')
   useEffect(() => {
@@ -93,6 +118,7 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
     try {
       const draft = { submissionDeadlineUtc, translations: translations.length ? translations : undefined }
       const saved = tender ? await updateTender(entityId, tender.id, draft) : await createTender(entityId, draft)
+      savedDraft.current = true
       navigate({ pathname: `/entity/tenders/${saved.id}`, search: returnSearch }, { replace: true })
     } catch (failure) {
       const invalid = tenderApiFieldErrors(failure, translations)
@@ -105,7 +131,7 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
 
   return (
     <section className="page tender-page">
-      <Link className="tender-back" to={{ pathname: backPath, search: returnSearch }}>
+      <Link className="tender-back" to={back}>
         {t(tender ? 'tenders.backToTender' : 'tenders.backToList')}
       </Link>
       <h1 className="page__title">{t(tender ? 'tenders.edit' : 'tenders.create')}</h1>
@@ -147,9 +173,25 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
           <button type="submit" className="btn btn--primary" disabled={saving}>
             {saving ? t('common.loading') : t('tenders.saveDraft')}
           </button>
-          <Link to={backPath} className="tender-back">{t('tenders.cancel')}</Link>
+          <Link to={back} className="tender-back">{t('tenders.cancel')}</Link>
         </div>
       </form>
+      <dialog ref={dialog} className="draft-leave-dialog" aria-labelledby={`${formId}-leave-title`}
+        aria-describedby={`${formId}-leave-description`} onCancel={(event) => {
+          event.preventDefault()
+          if (blocker.state === 'blocked') blocker.reset()
+        }}>
+        <h2 id={`${formId}-leave-title`}>{t('tenders.unsaved.title')}</h2>
+        <p id={`${formId}-leave-description`}>{t('tenders.unsaved.description')}</p>
+        <div className="tender-actions">
+          <button type="button" className="btn btn--primary" onClick={() => blocker.reset?.()}>
+            {t('tenders.unsaved.keepEditing')}
+          </button>
+          <button type="button" className="btn btn--secondary" disabled={saving} onClick={() => blocker.proceed?.()}>
+            {t('tenders.unsaved.discard')}
+          </button>
+        </div>
+      </dialog>
     </section>
   )
 }

@@ -1,11 +1,9 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { I18nextProvider } from 'react-i18next'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import App from '../App'
 import { Permissions } from '../api/permissions'
-import { AuthProvider } from '../auth/AuthContext'
-import i18n, { changeAppLocale } from '../i18n/i18n'
+import { changeAppLocale } from '../i18n/i18n'
+import { renderTestApp } from '../test/renderTestApp'
 
 type Workspace = 'entity' | 'supplier' | 'platform' | 'pending'
 
@@ -57,7 +55,7 @@ function renderHome(initialWorkspace: Workspace) {
     }
     return new Response(null, { status: 404 })
   }))
-  render(<I18nextProvider i18n={i18n}><AuthProvider><App /></AuthProvider></I18nextProvider>)
+  renderTestApp()
   return switchRequests
 }
 

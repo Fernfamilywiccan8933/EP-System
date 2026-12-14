@@ -6,7 +6,14 @@ export type TenderTitle = { language: TenderLanguage; title: string }
 export type TenderTranslation = TenderTitle & { description: string }
 export type TenderPage<T> = { items: T[]; hasNextPage: boolean }
 export type TenderIssuer = { id: string; nameEn: string; nameAr: string }
-type SupplierTenderFilters = { issuingEntityId?: string; closingFromUtc?: string; closingBeforeUtc?: string }
+export type SupplierTenderAvailability = 'Open' | 'Closed'
+type SupplierTenderFilters = {
+  issuingEntityId?: string
+  closingFromUtc?: string
+  closingBeforeUtc?: string
+  availability?: SupplierTenderAvailability
+  sort?: 'ClosingSoonest'
+}
 
 type TenderListFields = { id: string; submissionDeadlineUtc: string; titles: TenderTitle[] }
 type EntityNames = { entityNameEn: string; entityNameAr: string }

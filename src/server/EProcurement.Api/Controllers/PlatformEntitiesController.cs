@@ -16,8 +16,18 @@ public sealed class PlatformEntitiesController(IPlatformEntityService entities) 
     public async Task<ActionResult<IReadOnlyList<GovernmentEntityResponse>>> List(
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 50,
+        [FromQuery] string? search = null,
         CancellationToken cancellationToken = default) =>
-        Ok(await entities.ListAsync(page, pageSize, cancellationToken));
+        Ok((await entities.ListAsync(page, pageSize, search, cancellationToken)).Items);
+
+    [HttpGet("page")]
+    [Authorize(Policy = AuthorizationPolicies.PlatformEntitiesRead)]
+    public async Task<ActionResult<GovernmentEntityPage>> Page(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 50,
+        [FromQuery] string? search = null,
+        CancellationToken cancellationToken = default) =>
+        Ok(await entities.ListAsync(page, pageSize, search, cancellationToken));
 
     [HttpPost]
     [Authorize(Policy = PermissionNames.PlatformEntitiesCreate)]

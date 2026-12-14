@@ -11,8 +11,9 @@ import { useAuth } from '../../auth/AuthContext'
 import { ForbiddenPanel } from '../../components/ForbiddenPanel'
 import { LoadingPanel } from '../../components/LoadingPanel'
 import { Pagination } from '../../components/Pagination'
-import { TenderDate, TenderError, TenderStatusBadge } from './TenderElements'
+import { SupplierTenderStatus, TenderDate, TenderError, TenderStatusBadge } from './TenderElements'
 import { direction, languageFor, translated } from './tenderPresentation'
+import { useTenderClock } from './useTenderClock'
 
 const entityIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -38,7 +39,7 @@ export function TenderIndexPage({ supplier = false }: { supplier?: boolean }) {
 }
 
 type ListItem = EntityTenderListItem | SupplierTenderListItem
-type FilterKey = 'status' | 'issuingEntityId' | 'closingDate'
+type FilterKey = 'status' | 'issuingEntityId' | 'closingDate' | 'availability' | 'sort'
 
 function TenderIndex({ contextId, supplier }: { contextId: string; supplier: boolean }) {
   const { t, i18n } = useTranslation()
@@ -58,11 +59,18 @@ function TenderIndex({ contextId, supplier }: { contextId: string; supplier: boo
   const closing = supplier ? closingDay(query.get('closingDate')) : undefined
   const closingFromUtc = closing?.from
   const closingBeforeUtc = closing?.before
-  const hasFilters = Boolean(status || issuingEntityId || closing)
+  const requestedAvailability = query.get('availability')
+  const availability = supplier && (requestedAvailability === 'Open' || requestedAvailability === 'Closed')
+    ? requestedAvailability
+    : undefined
+  const sort = supplier && query.get('sort') === 'ClosingSoonest' ? 'ClosingSoonest' : undefined
+  const hasFilters = Boolean(status || issuingEntityId || closing || availability || sort)
+  const now = useTenderClock(supplier)
 
   const load = useCallback((signal: AbortSignal): Promise<TenderPage<ListItem>> => supplier
-    ? listSupplierTenders(contextId, page, { issuingEntityId, closingFromUtc, closingBeforeUtc }, signal)
-    : listEntityTenders(contextId, page, status, signal), [supplier, contextId, page, issuingEntityId, closingFromUtc, closingBeforeUtc, status])
+    ? listSupplierTenders(contextId, page, { issuingEntityId, closingFromUtc, closingBeforeUtc, availability, sort }, signal)
+    : listEntityTenders(contextId, page, status, signal),
+    [supplier, contextId, page, issuingEntityId, closingFromUtc, closingBeforeUtc, availability, sort, status])
   const { state, retry } = useApiRequest(load)
   const result = state.status === 'loaded' ? state.data : undefined
 
@@ -83,12 +91,12 @@ function TenderIndex({ contextId, supplier }: { contextId: string; supplier: boo
 
   function clearFilters() {
     const next = new URLSearchParams(query)
-    for (const key of ['page', 'status', 'issuingEntityId', 'closingDate']) next.delete(key)
+    for (const key of ['page', 'status', 'issuingEntityId', 'closingDate', 'availability', 'sort']) next.delete(key)
     setQuery(next)
   }
 
   return (
-    <section className="page tender-page">
+    <section className="page tender-page" data-tender-results-pending={state.status === 'loading' ? '' : undefined}>
       <header className="tender-heading">
         <h1 className="page__title">{t(supplier ? 'tenders.supplierHeading' : 'tenders.entityHeading')}</h1>
         {!supplier && hasPermission(Permissions.entityTendersCreate) ? (
@@ -102,11 +110,28 @@ function TenderIndex({ contextId, supplier }: { contextId: string; supplier: boo
         <legend>{t('tenders.filters.title')}</legend>
         {supplier ? (
           <>
+            <div className="form-field">
+              <label className="form-field__label" htmlFor="tender-availability">{t('tenders.availability.label')}</label>
+              <select id="tender-availability" className="form-field__input" value={availability ?? ''}
+                onChange={(event) => changeFilter('availability', event.target.value)}>
+                <option value="">{t('tenders.availability.All')}</option>
+                <option value="Open">{t('tenders.availability.Open')}</option>
+                <option value="Closed">{t('tenders.availability.Closed')}</option>
+              </select>
+            </div>
             <IssuerFilter supplierId={contextId} value={issuingEntityId ?? ''} onChange={(value) => changeFilter('issuingEntityId', value)} />
             <div className="form-field">
               <label className="form-field__label" htmlFor="tender-closing-date">{t('tenders.filters.closingDate')}</label>
               <input id="tender-closing-date" className="form-field__input" type="date"
                 value={closing?.date ?? ''} onChange={(event) => changeFilter('closingDate', event.target.value)} />
+            </div>
+            <div className="form-field">
+              <label className="form-field__label" htmlFor="tender-sort">{t('tenders.sort.label')}</label>
+              <select id="tender-sort" className="form-field__input" value={sort ?? ''}
+                onChange={(event) => changeFilter('sort', event.target.value)}>
+                <option value="">{t('tenders.sort.recent')}</option>
+                <option value="ClosingSoonest">{t('tenders.sort.closingSoonest')}</option>
+              </select>
             </div>
           </>
         ) : (
@@ -135,15 +160,16 @@ function TenderIndex({ contextId, supplier }: { contextId: string; supplier: boo
             return (
               <li className="tender-list__item" key={item.id}>
                 <div>
-                  <h2><Link to={{ pathname: `${basePath}/${item.id}`, search }}
+                  <h2><Link to={{ pathname: `${basePath}/${item.id}`, search }} data-tender-id={item.id}
                     lang={title?.language} dir={title ? direction(title.language) : undefined}>
                     {title?.title ?? t('tenders.untitled')}
                   </Link></h2>
                   {'entityNameEn' in item ? <p>{locale === 'ar' ? item.entityNameAr : item.entityNameEn}</p> : null}
                 </div>
                 <div className="tender-list__meta">
-                  <span>{t('tenders.deadline')} <TenderDate value={item.submissionDeadlineUtc} /></span>
-                  {'status' in item ? <TenderStatusBadge status={item.status} /> : null}
+                  <span>{t('tenders.deadline')} <TenderDate value={item.submissionDeadlineUtc} exact={supplier} /></span>
+                  {'status' in item ? <TenderStatusBadge status={item.status} />
+                    : <SupplierTenderStatus deadline={item.submissionDeadlineUtc} now={now} />}
                 </div>
               </li>
             )

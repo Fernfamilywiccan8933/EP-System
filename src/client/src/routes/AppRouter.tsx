@@ -1,6 +1,7 @@
-import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import { createBrowserRouter, createRoutesFromElements, Outlet, Route } from 'react-router-dom'
 import { canAccessPlatformEntities, Permissions } from '../api/permissions'
 import { AppShell } from '../components/AppShell'
+import { ForbiddenPanel } from '../components/ForbiddenPanel'
 import { ContextPickerPage } from '../pages/ContextPickerPage'
 import { CrossEntityGrantsPage } from '../pages/CrossEntityGrantsPage'
 import { EntityMembershipsPage } from '../pages/EntityMembershipsPage'
@@ -13,11 +14,11 @@ import { EntityTenderPage, NewEntityTenderPage, SupplierTenderPage } from '../pa
 import { TenderIndexPage } from '../pages/tenders/TenderIndexPage'
 import { RequireAuth } from './RequireAuth'
 import { RequirePermission } from './RequirePermission'
+import { ScreenPresentation } from './ScreenPresentation'
 
-export function AppRouter() {
-  return (
-    <BrowserRouter>
-      <Routes>
+export function createAppRouter() {
+  return createBrowserRouter(createRoutesFromElements(
+      <Route element={<ScreenPresentation />}>
         <Route path="/login" element={<LoginPage />} />
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
@@ -95,10 +96,9 @@ export function AppRouter() {
                 </RequirePermission>
               }
             />
+            <Route path="*" element={<ForbiddenPanel unavailable />} />
           </Route>
         </Route>
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
-  )
+      </Route>,
+  ))
 }

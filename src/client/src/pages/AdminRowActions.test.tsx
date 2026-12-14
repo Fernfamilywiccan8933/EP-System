@@ -1,12 +1,10 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import App from '../App'
 import { Permissions } from '../api/permissions'
 import type { CrossEntityGrantResponse, EntityMembershipResponse, GovernmentEntityResponse } from '../api/types'
-import { AuthProvider } from '../auth/AuthContext'
-import i18n, { changeAppLocale } from '../i18n/i18n'
+import { changeAppLocale } from '../i18n/i18n'
+import { renderTestApp } from '../test/renderTestApp'
 
 const entityId = '41d6d88b-3785-49f7-a790-3f653f33a855'
 const otherEntityId = '57eb70fb-c1a8-4352-8640-45c094ef03ca'
@@ -42,12 +40,12 @@ function deferredResponse() {
 
 type Write = { method: string; path: string; body?: unknown }
 
-function renderAdmin(path: string, write: (request: Write) => Promise<Response> | Response) {
+function renderAdmin(path: string, write: (request: Write) => Promise<Response> | Response, entityRows = entities) {
   window.history.replaceState({}, '', path)
   const writes: Write[] = []
   const reads: string[] = []
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const { pathname } = new URL(input.toString(), 'http://localhost')
+    const { pathname, searchParams } = new URL(input.toString(), 'http://localhost')
     const context = { activeGovernmentEntityId: path.startsWith('/entity/') ? entityId : null, supplierOrganizationId: null }
     if (pathname === '/api/auth/refresh') return Response.json({ accessToken: 'token', csrfToken: 'csrf' })
     if (pathname === '/api/auth/me') return Response.json({ ...context, email: 'admin@example.test', id: 'user' })
@@ -62,6 +60,13 @@ function renderAdmin(path: string, write: (request: Write) => Promise<Response> 
       if (pathname === membershipPath) return Response.json(members)
       if (pathname === grantsPath) return Response.json(grants)
       if (pathname === entitiesPath) return Response.json(entities)
+      if (pathname === `${entitiesPath}/page`) {
+        const search = searchParams.get('search')?.toLowerCase() ?? ''
+        const rows = entityRows.filter((entity) => [entity.code, entity.nameEn, entity.nameAr]
+          .some((text) => text.toLowerCase().includes(search)))
+        const offset = (Number(searchParams.get('page')) - 1) * 50
+        return Response.json({ items: rows.slice(offset, offset + 50), hasNextPage: rows.length > offset + 50 })
+      }
       return new Response(null, { status: 404 })
     }
 
@@ -69,7 +74,7 @@ function renderAdmin(path: string, write: (request: Write) => Promise<Response> 
     writes.push(request)
     return write(request)
   }))
-  render(<I18nextProvider i18n={i18n}><AuthProvider><App /></AuthProvider></I18nextProvider>)
+  renderTestApp()
   return { writes, reads }
 }
 
@@ -208,4 +213,30 @@ it.each([
   expect(otherRow).toBeInTheDocument()
   expect(otherRow.textContent).toBe(original)
   expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()
+})
+
+it('reaches an entity beyond fifty rows, resets to page one on Arabic-name search, and suspends the result', async () => {
+  const user = userEvent.setup()
+  const target = { ...entities[1], nameAr: 'مديرية مميزة' }
+  const rows = Array.from({ length: 50 }, (_, index) => ({
+    ...entities[0], id: `extra-${index}`, code: `CODE-${index}`,
+  })).concat(target)
+  const { writes } = renderAdmin('/platform/entities',
+    () => Response.json({ ...target, status: 'Suspended' }), rows)
+  await screen.findByText('CODE-49')
+  expect(screen.queryByText(target.nameEn)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Next' }))
+  expect(await screen.findByText(target.nameEn)).toBeVisible()
+  expect(screen.getByText('Page 2')).toBeVisible()
+
+  const search = screen.getByRole('searchbox', { name: 'Search by entity code or name' })
+  fireEvent.change(search, { target: { value: target.nameAr } })
+  expect(await screen.findByText(target.nameEn)).toBeVisible()
+  expect(screen.getByText('Page 1')).toBeVisible()
+  const row = screen.getByRole('row', { name: /Health Department/ })
+  await user.click(within(row).getByRole('button', { name: 'Suspend entity' }))
+  const confirmation = screen.getByRole('form', { name: 'Suspend this government entity?' })
+  await user.click(within(confirmation).getByRole('button', { name: 'Suspend entity' }))
+  expect(await within(row).findByText('Suspended')).toBeVisible()
+  expect(writes).toEqual([{ method: 'PATCH', path: `${entitiesPath}/${target.id}`, body: { status: 'Suspended' } }])
 })

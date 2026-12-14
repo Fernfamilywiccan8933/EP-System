@@ -30,8 +30,18 @@ public sealed class PublishedTenderService(
             query = query.Where(item => item.Tender.SubmissionDeadlineUtc < before);
         }
 
-        var rows = await query
-            .OrderByDescending(item => item.Tender.PublishedAtUtc).ThenBy(item => item.Tender.Id)
+        var now = clock.GetUtcNow();
+        query = filter.Availability switch
+        {
+            SupplierTenderAvailability.Open => query.Where(item => item.Tender.SubmissionDeadlineUtc > now),
+            SupplierTenderAvailability.Closed => query.Where(item => item.Tender.SubmissionDeadlineUtc <= now),
+            _ => query,
+        };
+
+        var ordered = filter.Sort == SupplierTenderSort.ClosingSoonest
+            ? query.OrderBy(item => item.Tender.SubmissionDeadlineUtc).ThenBy(item => item.Tender.Id)
+            : query.OrderByDescending(item => item.Tender.PublishedAtUtc).ThenBy(item => item.Tender.Id);
+        var rows = await ordered
             .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1)
             .Select(item => new PublishedTenderListItem(item.Tender.Id, item.Entity.NameEn, item.Entity.NameAr,
                 item.Tender.SubmissionDeadlineUtc, item.Tender.Translations.OrderBy(translation => translation.Language)

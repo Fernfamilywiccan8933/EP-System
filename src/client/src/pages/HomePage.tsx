@@ -1,6 +1,5 @@
-import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { useActiveOrganization } from '../auth/organizations'
 import { workspaceActions } from '../auth/workspaceActions'
@@ -10,12 +9,6 @@ export function HomePage() {
   const { capabilities, needsContextSelection } = useAuth()
   const organization = useActiveOrganization(i18n.language)
   const { canCreateTender, links } = workspaceActions(capabilities)
-  const heading = useRef<HTMLHeadingElement>(null)
-  const { state } = useLocation()
-
-  useEffect(() => {
-    if (state?.organizationChanged) heading.current?.focus()
-  }, [state])
 
   const primaryLink = links.find((link) => link.scope === organization?.kind) ?? links[0]
   let primary = primaryLink && { to: primaryLink.to, label: primaryLink.homeLabel }
@@ -28,7 +21,7 @@ export function HomePage() {
 
   return (
     <section className="page">
-      <h1 ref={heading} tabIndex={-1} className="page__title">{t('home.welcome')}</h1>
+      <h1 className="page__title">{t('home.welcome')}</h1>
       <div className="home-context">
         <div className="home-context__details">
           {organization ? (

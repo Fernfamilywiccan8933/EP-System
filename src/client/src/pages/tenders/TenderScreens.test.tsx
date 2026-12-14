@@ -1,12 +1,10 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { I18nextProvider } from 'react-i18next'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import App from '../../App'
 import { Permissions } from '../../api/permissions'
 import type { EntityTender, SupplierTender, TenderDraftRequest } from '../../api/tenderApi'
-import { AuthProvider } from '../../auth/AuthContext'
-import i18n, { changeAppLocale } from '../../i18n/i18n'
+import { changeAppLocale } from '../../i18n/i18n'
+import { renderTestApp } from '../../test/renderTestApp'
 
 const entityId = '41d6d88b-3785-49f7-a790-3f653f33a855'
 const tenderId = '57eb70fb-c1a8-4352-8640-45c094ef03ca'
@@ -36,7 +34,7 @@ function renderApp(path: string, supplier: boolean, api: (path: string, init: Re
     if (url.pathname.startsWith('/api/auth/me/')) return Response.json([])
     return api(url.pathname, init, url.searchParams)
   }))
-  return render(<I18nextProvider i18n={i18n}><AuthProvider><App /></AuthProvider></I18nextProvider>)
+  return renderTestApp()
 }
 
 beforeEach(async () => {
@@ -253,19 +251,53 @@ it('stores government status and page in the URL and restores them from a tender
   })
 
   expect(await screen.findByText('There are no tenders on this page.')).toBeVisible()
-  await user.selectOptions(screen.getByLabelText('Tender status'), 'Published')
+  const status = screen.getByLabelText('Tender status')
+  status.focus()
+  await user.selectOptions(status, 'Published')
   expect(await screen.findByRole('link', { name: 'Published equipment tender' })).toBeVisible()
+  expect(status).toHaveFocus()
+  expect(document.title).toBe('Entity tenders | E-Procurement System')
   expect(requests.at(-1)).toBe('page=1&status=Published')
   expect(window.location.search).toBe('?status=Published')
-  await user.click(screen.getByRole('button', { name: 'Next' }))
-  await user.click(await screen.findByRole('link', { name: 'Published equipment tender' }))
+  const next = screen.getByRole('button', { name: 'Next' })
+  next.focus()
+  await user.keyboard('{Enter}')
+  const link = await screen.findByRole('link', { name: 'Published equipment tender' })
+  expect(next).toHaveFocus()
+  link.focus()
+  await user.keyboard('{Enter}')
+  const detail = await screen.findByRole('heading', { level: 1, name: 'Published equipment tender' })
+  await waitFor(() => expect(detail).toHaveFocus())
+  expect(document.title).toBe('Published equipment tender | E-Procurement System')
   const back = await screen.findByRole('link', { name: 'Back to tenders' })
   expect(back).toHaveAttribute('href', '/entity/tenders?status=Published&page=2')
-  await user.click(back)
-  expect(await screen.findByRole('link', { name: 'Published equipment tender' })).toBeVisible()
+  back.focus()
+  await user.keyboard('{Enter}')
+  const restored = await screen.findByRole('link', { name: 'Published equipment tender' })
+  await waitFor(() => expect(restored).toHaveFocus())
   expect(screen.getByLabelText('Tender status')).toHaveValue('Published')
   expect(screen.getByText('Page 2')).toBeVisible()
   expect(requests.at(-1)).toBe('page=2&status=Published')
+})
+
+it('focuses the list heading when the previous tender no longer appears in the results', async () => {
+  const user = userEvent.setup()
+  const tender: EntityTender = {
+    id: tenderId, governmentEntityId: entityId, status: 'Draft', submissionDeadlineUtc: '2035-01-01T12:00:00Z',
+    publishedAtUtc: null, translations: [{ language: 'en', title: 'Former result', description: 'Details' }], canEdit: true,
+  }
+  let listed = true
+  renderApp('/entity/tenders?status=Draft', false, (path) => {
+    if (path === `${entityApi}/${tenderId}`) {
+      listed = false
+      return Response.json(tender)
+    }
+    return Response.json({ items: listed ? [{ ...tender, titles: tender.translations }] : [], hasNextPage: false })
+  })
+  await user.click(await screen.findByRole('link', { name: 'Former result' }))
+  await user.click(await screen.findByRole('link', { name: 'Back to tenders' }))
+  await screen.findByText('No tenders match these filters.')
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Entity tenders' })).toHaveFocus())
 })
 
 it('restores supplier filters from the URL and clears them after a no-match result', async () => {
@@ -298,4 +330,78 @@ it('restores supplier filters from the URL and clears them after a no-match resu
   expect(await screen.findByText('No published tenders are available to this supplier organization.')).toBeVisible()
   expect(window.location.search).toBe('')
   expect(requests.at(-1)?.toString()).toBe('page=1')
+})
+
+it('keeps all unsaved fields through canceled navigation and a failed save, then leaves after saving', async () => {
+  const user = userEvent.setup()
+  let attempts = 0
+  let saved: EntityTender | undefined
+  renderApp('/entity/tenders/new', false, (path, init) => {
+    if (path === entityApi && init?.method === 'POST') {
+      if (++attempts === 1) return new Response(null, { status: 500 })
+      const input = JSON.parse(String(init.body)) as TenderDraftRequest
+      saved = { id: tenderId, governmentEntityId: entityId, status: 'Draft', canEdit: true, publishedAtUtc: null,
+        submissionDeadlineUtc: input.submissionDeadlineUtc!, translations: input.translations! }
+      return Response.json(saved, { status: 201 })
+    }
+    return saved ? Response.json(saved) : new Response(null, { status: 404 })
+  })
+  const values = [
+    ['Title (English)', 'Equipment'], ['Description (English)', 'Purchase equipment'],
+    ['Title (Arabic)', 'معدات'], ['Description (Arabic)', 'شراء معدات'],
+  ]
+  const fields = await Promise.all(values.map(([label]) => screen.findByLabelText(label)))
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+  for (const [index, field] of fields.entries()) fireEvent.change(field, { target: { value: values[index][1] } })
+  await user.click(screen.getByRole('button', { name: 'In 2 hours' }))
+  const deadline = screen.getByLabelText('Submission deadline')
+  const originalDeadline = (deadline as HTMLInputElement).value
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
+
+  for (const name of ['Cancel', 'Back to tenders', /Change organization/]) {
+    await user.click(screen.getByRole('link', { name }))
+    const prompt = await screen.findByRole('dialog', { name: 'Unsaved draft changes' })
+    await user.click(within(prompt).getByRole('button', { name: 'Keep editing' }))
+  }
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  expect(await screen.findByText('Could not save the draft.')).toBeVisible()
+  expect(deadline).toHaveValue(originalDeadline)
+  for (const [index, field] of fields.entries()) expect(field).toHaveValue(values[index][1])
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  expect(await screen.findByRole('heading', { level: 1, name: 'Equipment' })).toBeVisible()
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(true)
+})
+
+it('restores supplier availability and sort, and displays deadline-based status on the list and detail', async () => {
+  const user = userEvent.setup()
+  const requests: URLSearchParams[] = []
+  const recent = '2035-04-05T12:15:37Z'
+  const expired = '2020-04-05T12:15:37Z'
+  renderApp('/supplier/tenders?availability=Closed&page=2', true, (path, _init, query) => {
+    if (path === `${supplierApi}/issuers`) return Response.json([])
+    const open = query.get('availability') === 'Open' || path.endsWith(`/${tenderId}`)
+    const item = {
+      id: tenderId, entityNameEn: 'Education', entityNameAr: 'التربية',
+      submissionDeadlineUtc: open ? recent : expired, publishedAtUtc: '2019-04-05T12:15:00Z',
+      translations: [{ language: 'en', title: 'Procurement', description: 'Details' }],
+    }
+    if (path === `${supplierApi}/${tenderId}`) return Response.json(item)
+    requests.push(query)
+    return Response.json({ items: [{ ...item, titles: item.translations }], hasNextPage: false })
+  })
+
+  let tender = await screen.findByRole('link', { name: 'Procurement' })
+  expect(within(tender.closest('li')!).getByText('Closed')).toBeVisible()
+  await user.selectOptions(screen.getByLabelText('Availability'), 'Open')
+  await user.selectOptions(screen.getByLabelText('Sort by'), 'ClosingSoonest')
+  tender = await screen.findByRole('link', { name: 'Procurement' })
+  expect(within(tender.closest('li')!).getByText('Open')).toBeVisible()
+  expect(requests.at(-1)?.toString()).toBe('page=1&availability=Open&sort=ClosingSoonest')
+  await user.click(tender)
+  expect(await screen.findByRole('heading', { level: 1, name: 'Procurement' })).toBeVisible()
+  expect(screen.getByText('Open')).toBeVisible()
+  expect(document.querySelector(`time[datetime="${recent}"]`)).toHaveTextContent(/:37/)
+  expect(screen.getByRole('link', { name: 'Back to tenders' })).toHaveAttribute('href',
+    '/supplier/tenders?availability=Open&sort=ClosingSoonest')
 })

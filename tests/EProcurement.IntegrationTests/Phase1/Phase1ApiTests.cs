@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using EProcurement.Api.Auth;
 using EProcurement.Application.Auditing;
+using EProcurement.Application.Platform;
 using EProcurement.Application.Rbac;
 using EProcurement.Application.Tenancy;
 using EProcurement.Domain.Membership;
@@ -309,6 +310,60 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var blocked = await member.SendAsync(HttpMethod.Get, $"/api/entities/{entityA}/memberships");
         Assert.Equal(HttpStatusCode.Forbidden, blocked.StatusCode);
         Assert.NotEqual(Guid.Empty, memberId);
+    }
+
+    [Fact]
+    public async Task PlatformEntitySearch_FindsEntitiesBeyondTheFirstFiftyAndAllowsSuspension()
+    {
+        var email = NewEmail();
+        var adminId = await CreateUserAsync(email);
+        await AssignPlatformAdminAsync(adminId);
+        var prefix = $"PAGING-{Guid.NewGuid():N}";
+        var target = new GovernmentEntity
+        {
+            Id = Guid.NewGuid(), Code = prefix + "-99", NameEn = prefix + " Water% Authority",
+            NameAr = "هيئة المياه " + prefix, Status = GovernmentEntityStatus.Active, CreatedAtUtc = DateTimeOffset.UtcNow,
+        };
+        var options = new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(fixture.BootstrapConnectionString).Options;
+        await using (var db = new ApplicationDbContext(options))
+        {
+            db.GovernmentEntities.AddRange(Enumerable.Range(0, 50).Select(index => new GovernmentEntity
+            {
+                Id = Guid.NewGuid(), Code = $"{prefix}-{index:D2}", NameEn = "Test entity", NameAr = "جهة اختبار",
+                Status = GovernmentEntityStatus.Active, CreatedAtUtc = DateTimeOffset.UtcNow,
+            }));
+            db.GovernmentEntities.Add(target);
+            await db.SaveChangesAsync();
+        }
+        var session = await CreateSessionAsync();
+        Assert.Equal(HttpStatusCode.OK, (await session.LoginAsync(email)).StatusCode);
+        const string path = "/api/platform/entities/page";
+        using var firstResponse = await session.SendAsync(HttpMethod.Get, $"{path}?search={prefix}");
+        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+        var first = await firstResponse.Content.ReadFromJsonAsync<GovernmentEntityPage>();
+        Assert.NotNull(first);
+        Assert.Equal(50, first.Items.Count);
+        Assert.True(first.HasNextPage);
+        Assert.DoesNotContain(first.Items, item => item.Id == target.Id);
+        using var secondResponse = await session.SendAsync(HttpMethod.Get, $"{path}?search={prefix}&page=2");
+        var second = await secondResponse.Content.ReadFromJsonAsync<GovernmentEntityPage>();
+        Assert.NotNull(second);
+        Assert.Equal(target.Id, Assert.Single(second.Items).Id);
+        Assert.False(second.HasNextPage);
+
+        foreach (var search in new[] { target.Code.ToLowerInvariant(), target.NameEn.ToUpperInvariant(), target.NameAr })
+        {
+            using var response = await session.SendAsync(HttpMethod.Get, $"{path}?search={Uri.EscapeDataString(search)}");
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var matches = await response.Content.ReadFromJsonAsync<GovernmentEntityPage>();
+            Assert.NotNull(matches);
+            Assert.Equal(target.Id, Assert.Single(matches.Items).Id);
+        }
+
+        using var suspended = await session.SendAsync(HttpMethod.Patch, $"/api/platform/entities/{target.Id}", new { status = "Suspended" });
+        Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
+        var updated = await suspended.Content.ReadFromJsonAsync<GovernmentEntityResponse>();
+        Assert.Equal("Suspended", updated?.Status);
     }
 
     [Fact]

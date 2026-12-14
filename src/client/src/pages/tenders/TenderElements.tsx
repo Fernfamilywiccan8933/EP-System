@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../../api/httpClient'
-import type { TenderLanguage, TenderStatus } from '../../api/tenderApi'
+import type { SupplierTenderAvailability, TenderLanguage, TenderStatus } from '../../api/tenderApi'
 import { direction, languageFor, localDateInput } from './tenderPresentation'
 import { maxTenderTitleLength, tenderLanguages } from './tenderValidation'
 
@@ -31,11 +31,18 @@ export function TenderStatusBadge({ status }: { status: TenderStatus }) {
   return <span className={`tender-status tender-status--${status.toLowerCase()}`}>{t(`tenders.status.${status}`)}</span>
 }
 
-export function TenderDate({ value }: { value: string }) {
+export function SupplierTenderStatus({ deadline, now }: { deadline: string; now: number }) {
+  const { t } = useTranslation()
+  const status: SupplierTenderAvailability = Date.parse(deadline) > now ? 'Open' : 'Closed'
+  return <span className={`tender-status tender-status--${status.toLowerCase()}`}>{t(`tenders.availability.${status}`)}</span>
+}
+
+export function TenderDate({ value, exact = false }: { value: string; exact?: boolean }) {
   const { i18n } = useTranslation()
   const locale = languageFor(i18n.language)
   const formatted = new Intl.DateTimeFormat(locale, {
-    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    second: exact ? '2-digit' : undefined, timeZoneName: 'short',
   }).format(new Date(value))
   return <time dateTime={value} dir={direction(locale)}>{formatted}</time>
 }

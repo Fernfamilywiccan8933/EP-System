@@ -21,5 +21,11 @@ export function useApiRequest<T>(load: (signal: AbortSignal) => Promise<T>) {
   const state: RequestState<T> = response?.load === load && response.attempt === attempt
     ? response.result
     : { status: 'loading' }
-  return { state, retry: () => setAttempt((value) => value + 1) }
+  function updateData(update: (data: T) => T) {
+    setResponse((previous) => previous?.load === load && previous.attempt === attempt && previous.result.status === 'loaded'
+      ? { ...previous, result: { status: 'loaded', data: update(previous.result.data) } }
+      : previous)
+  }
+
+  return { state, retry: () => setAttempt((value) => value + 1), updateData }
 }

@@ -16,7 +16,13 @@ public sealed record PublishedTenderListItem(
 
 public sealed record TenderIssuer(Guid Id, string NameEn, string NameAr);
 
-public sealed record PublishedTenderFilter(Guid? IssuingEntityId, DateTimeOffset? ClosingFromUtc, DateTimeOffset? ClosingBeforeUtc);
+public enum SupplierTenderAvailability { All, Open, Closed }
+
+public enum SupplierTenderSort { RecentlyPublished, ClosingSoonest }
+
+public sealed record PublishedTenderFilter(
+    Guid? IssuingEntityId, DateTimeOffset? ClosingFromUtc, DateTimeOffset? ClosingBeforeUtc,
+    SupplierTenderAvailability Availability, SupplierTenderSort Sort);
 
 public sealed record PublishedTenderResponse(
     Guid Id, string EntityNameEn, string EntityNameAr, DateTimeOffset SubmissionDeadlineUtc,

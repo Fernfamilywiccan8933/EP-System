@@ -269,6 +269,24 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var issuers = await issuersResponse.Content.ReadFromJsonAsync<TenderIssuer[]>();
         Assert.NotNull(issuers);
         Assert.Equal(new[] { eligibleEntity, laterIssuer }.Order(), issuers.Select(issuer => issuer.Id).Order());
+
+        var expired = BuildTender(eligibleEntity, now.AddDays(-1), published: true);
+        var urgent = BuildTender(eligibleEntity, now.AddMinutes(-1), published: true, now.AddMinutes(30));
+        await using (var db = CreateDb(fixture.BootstrapConnectionString))
+        {
+            db.Tenders.AddRange(expired, urgent);
+            await db.SaveChangesAsync();
+        }
+
+        var all = await ReadTenderPageAsync<PublishedTenderListItem>(session, $"{path}?availability=All");
+        Assert.DoesNotContain(all.Items, item => item.Id == expired.Id || item.Id == urgent.Id);
+        var closed = await ReadTenderPageAsync<PublishedTenderListItem>(session, $"{path}?availability=Closed");
+        Assert.Equal(expired.Id, Assert.Single(closed.Items).Id);
+        var open = await ReadTenderPageAsync<PublishedTenderListItem>(session, $"{path}?availability=Open&sort=ClosingSoonest");
+        Assert.Equal(25, open.Items.Count);
+        Assert.True(open.HasNextPage);
+        Assert.Equal(urgent.Id, open.Items[0].Id);
+        Assert.All(open.Items, item => Assert.True(item.SubmissionDeadlineUtc > now.AddMinutes(10)));
     }
 
     [Fact]

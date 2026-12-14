@@ -1,25 +1,32 @@
-import { Fragment, type FormEvent, useCallback, useEffect, useState } from 'react'
+import { Fragment, type FormEvent, useCallback, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/httpClient'
 import { Permissions } from '../api/permissions'
 import {
   createGovernmentEntity,
-  listGovernmentEntities,
+  listGovernmentEntityPage,
   updateGovernmentEntity,
 } from '../api/platformApi'
 import type { GovernmentEntityResponse } from '../api/types'
+import { useApiRequest } from '../api/useApiRequest'
 import { useAuth } from '../auth/AuthContext'
 import { AdminActionSuccess, AdminRowAction } from '../components/AdminRowAction'
 import { LoadingPanel } from '../components/LoadingPanel'
+import { Pagination } from '../components/Pagination'
+import { ScrollableTable } from '../components/ScrollableTable'
 import { useAdminRowAction } from '../components/useAdminRowAction'
 
 export function PlatformEntitiesPage() {
   const { t, i18n } = useTranslation()
   const { hasPermission } = useAuth()
   const { headingRef, ...action } = useAdminRowAction<string>()
-  const [entities, setEntities] = useState<GovernmentEntityResponse[]>([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<{ key: string; detail?: string } | null>(null)
+  const headingId = useId()
+  const [view, setView] = useState({ page: 1, search: '' })
+  const { page, search } = view
+  const searchTerm = search.trim()
+  const load = useCallback((signal: AbortSignal) => listGovernmentEntityPage(page, searchTerm, signal), [page, searchTerm])
+  const { state, retry, updateData } = useApiRequest(load)
+  const [createError, setCreateError] = useState<string | null>(null)
   const [code, setCode] = useState('')
   const [nameEn, setNameEn] = useState('')
   const [nameAr, setNameAr] = useState('')
@@ -27,26 +34,10 @@ export function PlatformEntitiesPage() {
 
   const canCreate = hasPermission(Permissions.platformEntitiesCreate)
   const canSuspend = hasPermission(Permissions.platformEntitiesSuspend)
+  const interacting = creating || action.selection !== null
 
   const displayName = (entity: GovernmentEntityResponse) =>
     i18n.language === 'ar' ? entity.nameAr || entity.nameEn : entity.nameEn || entity.nameAr
-
-  const load = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    try {
-      const rows = await listGovernmentEntities()
-      setEntities(rows)
-    } catch (err) {
-      setError({ key: 'platform.entities.loadFailed', detail: err instanceof ApiError ? err.message : undefined })
-    } finally {
-      setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
 
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault()
@@ -54,7 +45,7 @@ export function PlatformEntitiesPage() {
       return
     }
     setCreating(true)
-    setError(null)
+    setCreateError(null)
     try {
       await createGovernmentEntity({
         code: code.trim(),
@@ -64,9 +55,9 @@ export function PlatformEntitiesPage() {
       setCode('')
       setNameEn('')
       setNameAr('')
-      await load()
+      retry()
     } catch (err) {
-      setError({ key: 'platform.entities.createFailed', detail: err instanceof ApiError ? err.message : undefined })
+      setCreateError(err instanceof ApiError ? err.message : t('platform.entities.createFailed'))
     } finally {
       setCreating(false)
     }
@@ -74,23 +65,17 @@ export function PlatformEntitiesPage() {
 
   async function suspend(id: string) {
     const updated = await updateGovernmentEntity(id, { status: 'Suspended' })
-    setEntities((rows) => rows.map((entity) => entity.id === id ? updated : entity))
+    updateData((data) => ({ ...data, items: data.items.map((entity) => entity.id === id ? updated : entity) }))
   }
 
-  if (loading) {
-    return <LoadingPanel />
-  }
+  const result = state.status === 'loaded' ? state.data : undefined
 
   return (
     <section className="page">
-      <h1 ref={headingRef} className="page__title" tabIndex={-1}>{t('platform.entities.title')}</h1>
+      <h1 ref={headingRef} id={headingId} className="page__title" tabIndex={-1}>{t('platform.entities.title')}</h1>
       <p className="page__lead">{t('platform.entities.description')}</p>
 
-      {error ? (
-        <p className="form-card__error" role="alert">
-          {error.detail ?? t(error.key)}
-        </p>
-      ) : null}
+      {createError && <p className="form-card__error" role="alert">{createError}</p>}
 
       {canCreate ? (
         <form className="form-card form-card--inline" onSubmit={(e) => void handleCreate(e)}>
@@ -141,8 +126,22 @@ export function PlatformEntitiesPage() {
       ) : null}
 
       <AdminActionSuccess message={action.success} />
-      <div className="data-table-wrap">
-        <table className="data-table">
+      <div className="form-field entity-search">
+        <label className="form-field__label" htmlFor="entity-search">{t('platform.entities.search')}</label>
+        <input id="entity-search" type="search" className="form-field__input" dir="auto" value={search}
+          disabled={interacting} onChange={(event) => setView({ page: 1, search: event.target.value })} />
+      </div>
+      {state.status === 'loading' && <LoadingPanel />}
+      {state.status === 'failed' && (
+        <div className="state-panel">
+          <p className="form-card__error" role="alert">
+            {state.error instanceof ApiError ? state.error.message : t('platform.entities.loadFailed')}
+          </p>
+          <button type="button" className="btn btn--secondary" onClick={retry}>{t('common.retry')}</button>
+        </div>
+      )}
+      {result && <ScrollableTable labelledBy={headingId}>
+        <table className="data-table data-table--scroll">
           <thead>
             <tr>
               <th scope="col">{t('platform.entities.code')}</th>
@@ -152,18 +151,18 @@ export function PlatformEntitiesPage() {
             </tr>
           </thead>
           <tbody>
-            {entities.length === 0 ? (
+            {result.items.length === 0 ? (
               <tr>
                 <td colSpan={canSuspend ? 4 : 3}>{t('platform.entities.empty')}</td>
               </tr>
             ) : (
-              entities.map((entity) => {
+              result.items.map((entity) => {
                 const selected = canSuspend && action.selection === entity.id
                 return (
                   <Fragment key={entity.id}>
                     <tr>
-                      <td><bdi>{entity.code}</bdi></td>
-                      <th scope="row" className="admin-row-label"><bdi>{displayName(entity)}</bdi></th>
+                      <td className="data-table__wrap-text"><bdi>{entity.code}</bdi></td>
+                      <th scope="row" className="admin-row-label data-table__wrap-text"><bdi>{displayName(entity)}</bdi></th>
                       <td>{t(`adminActions.status.${entity.status}`, { defaultValue: entity.status })}</td>
                       {canSuspend ? (
                         <td>
@@ -199,7 +198,9 @@ export function PlatformEntitiesPage() {
             )}
           </tbody>
         </table>
-      </div>
+      </ScrollableTable>}
+      <Pagination label={t('platform.entities.pagination')} page={page} hasNext={result?.hasNextPage ?? false}
+        pending={interacting || state.status === 'loading'} onPageChange={(next) => setView({ search, page: next })} />
     </section>
   )
 }

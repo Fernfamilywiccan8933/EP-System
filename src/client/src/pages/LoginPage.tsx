@@ -1,17 +1,15 @@
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Navigate, useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation } from 'react-router-dom'
 import { ApiError } from '../api/httpClient'
 import { useAuth } from '../auth/AuthContext'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { LoadingPanel } from '../components/LoadingPanel'
-
-type LocationState = { from?: { pathname: string } }
+import { destinationLink, isOrganizationPicker, returnDestination } from '../routes/returnDestination'
 
 export function LoginPage() {
   const { t } = useTranslation()
   const { status, login, needsContextSelection } = useAuth()
-  const navigate = useNavigate()
   const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -23,11 +21,11 @@ export function LoginPage() {
   }
 
   if (status === 'authenticated') {
-    const from = (location.state as LocationState | null)?.from?.pathname
-    if (needsContextSelection) {
-      return <Navigate to="/context" replace />
+    const destination = returnDestination(location.search)
+    if (needsContextSelection && (!destination || !isOrganizationPicker(destination.pathname))) {
+      return <Navigate to={destinationLink('/context', destination)} replace />
     }
-    return <Navigate to={from ?? '/'} replace />
+    return <Navigate to={destination ?? '/'} replace />
   }
 
   const handleSubmit = async (event: FormEvent) => {
@@ -35,13 +33,7 @@ export function LoginPage() {
     setError(null)
     setSubmitting(true)
     try {
-      const { needsContext } = await login(email.trim(), password)
-      if (needsContext) {
-        navigate('/context', { replace: true })
-      } else {
-        const from = (location.state as LocationState | null)?.from?.pathname
-        navigate(from ?? '/', { replace: true })
-      }
+      await login(email.trim(), password)
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message)
@@ -59,7 +51,7 @@ export function LoginPage() {
         <LanguageSwitcher />
       </header>
       <main className="login-page__main">
-        <h1 className="login-page__title">{t('app.title')}</h1>
+        <h1 className="login-page__title" data-browser-title={t('auth.signIn')}>{t('app.title')}</h1>
         <p className="login-page__subtitle">{t('auth.signInSubtitle')}</p>
         <form className="form-card" onSubmit={(e) => void handleSubmit(e)}>
           <div className="form-field">

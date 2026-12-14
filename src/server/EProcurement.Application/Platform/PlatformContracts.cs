@@ -13,6 +13,8 @@ public sealed record GovernmentEntityResponse(
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? UpdatedAtUtc);
 
+public sealed record GovernmentEntityPage(IReadOnlyList<GovernmentEntityResponse> Items, bool HasNextPage);
+
 public sealed record CreateCrossEntityGrantRequest(
     Guid SourceGovernmentEntityId,
     Guid TargetGovernmentEntityId,
@@ -30,7 +32,7 @@ public sealed record CrossEntityGrantResponse(
 
 public interface IPlatformEntityService
 {
-    Task<IReadOnlyList<GovernmentEntityResponse>> ListAsync(int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<GovernmentEntityPage> ListAsync(int page, int pageSize, string? search, CancellationToken cancellationToken = default);
 
     Task<GovernmentEntityResponse> CreateAsync(CreateGovernmentEntityRequest request, CancellationToken cancellationToken = default);
 

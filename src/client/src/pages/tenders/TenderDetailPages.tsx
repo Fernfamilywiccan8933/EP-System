@@ -1,6 +1,7 @@
 import { useCallback, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams } from 'react-router-dom'
+import { ApiError } from '../../api/httpClient'
 import { Permissions } from '../../api/permissions'
 import { getEntityTender, getSupplierTender, publishTender, type EntityTender, type TenderLanguage } from '../../api/tenderApi'
 import { useApiRequest } from '../../api/useApiRequest'
@@ -8,7 +9,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { ForbiddenPanel } from '../../components/ForbiddenPanel'
 import { LoadingPanel } from '../../components/LoadingPanel'
 import { TenderDraftForm } from './TenderDraftForm'
-import { DeadlineField, TenderDate, TenderError, TenderReadiness, TenderStatusBadge } from './TenderElements'
+import { DeadlineField, SupplierTenderStatus, TenderDate, TenderError, TenderReadiness, TenderStatusBadge } from './TenderElements'
 import { direction, languageFor, localDateInput, translated, validFutureDeadline } from './tenderPresentation'
 import { tenderApiFieldErrors, translationReady } from './tenderValidation'
 import { useTenderClock } from './useTenderClock'
@@ -34,9 +35,11 @@ function EntityTenderRecord({ entityId, tenderId, edit }: { entityId: string; te
   const load = useCallback((signal: AbortSignal) => getEntityTender(entityId, tenderId, signal), [entityId, tenderId])
   const { state, retry } = useApiRequest(load)
   if (state.status === 'loading') return <LoadingPanel />
+  if (state.status === 'failed' && state.error instanceof ApiError && state.error.status === 403) return <ForbiddenPanel />
   if (state.status === 'failed') return (
     <section className="page tender-page">
       <Link className="tender-back" to={{ pathname: '/entity/tenders', search }}>{t('tenders.backToList')}</Link>
+      <h1 className="page__title">{t('tenders.detailHeading')}</h1>
       <TenderError error={state.error} retry={retry} />
     </section>
   )
@@ -186,9 +189,17 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
   const { search } = useLocation()
   const load = useCallback((signal: AbortSignal) => getSupplierTender(supplierId, tenderId, signal), [supplierId, tenderId])
   const { state, retry } = useApiRequest(load)
+  const now = useTenderClock()
   if (state.status === 'loading') return <LoadingPanel />
+  if (state.status === 'failed' && state.error instanceof ApiError && state.error.status === 403) return <ForbiddenPanel />
   const back = <Link className="tender-back" to={{ pathname: '/supplier/tenders', search }}>{t('tenders.backToList')}</Link>
-  if (state.status === 'failed') return <section className="page tender-page">{back}<TenderError error={state.error} retry={retry} /></section>
+  if (state.status === 'failed') return (
+    <section className="page tender-page">
+      {back}
+      <h1 className="page__title">{t('tenders.detailHeading')}</h1>
+      <TenderError error={state.error} retry={retry} />
+    </section>
+  )
 
   const tender = state.data
   const locale = languageFor(i18n.language)
@@ -202,7 +213,7 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
           {translation?.title ?? t('tenders.untitled')}
         </h1>
       </header>
-      <TenderDates deadline={tender.submissionDeadlineUtc} published={tender.publishedAtUtc} />
+      <TenderDates deadline={tender.submissionDeadlineUtc} published={tender.publishedAtUtc} supplierTime={now} />
       {translation ? (
         <article className="tender-panel">
           <h2>{t('tenders.descriptionHeading')}</h2>
@@ -213,11 +224,14 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
   )
 }
 
-function TenderDates({ deadline, published }: { deadline: string; published: string | null }) {
+function TenderDates({ deadline, published, supplierTime }: { deadline: string; published: string | null; supplierTime?: number }) {
   const { t } = useTranslation()
   return (
     <dl className="tender-dates">
-      <div><dt>{t('tenders.deadline')}</dt><dd><TenderDate value={deadline} /></dd></div>
+      <div><dt>{t('tenders.deadline')}</dt><dd><TenderDate value={deadline} exact={supplierTime !== undefined} /></dd></div>
+      {supplierTime !== undefined && (
+        <div><dt>{t('tenders.availability.label')}</dt><dd><SupplierTenderStatus deadline={deadline} now={supplierTime} /></dd></div>
+      )}
       {published ? <div><dt>{t('tenders.publishedAt')}</dt><dd><TenderDate value={published} /></dd></div> : null}
     </dl>
   )
