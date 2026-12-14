@@ -67,12 +67,33 @@
 }
 .quick {
   margin-inline-start: auto;
-  background: var(--bg);
-  border: 1px solid var(--border);
   width: min(22vw, 320px);
-  padding: 9px 12px;
+  padding: 10px 13px;
   position: relative;
+  z-index: 3;
   color: var(--muted);
+}
+/* Clip only the frame so search results can extend below it. */
+.quick::before,
+.quick::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--border);
+  clip-path: polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px),
+    calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+}
+.quick::after {
+  inset: 1px;
+  background: var(--bg);
+}
+.quick:focus-within::before {
+  background: var(--accent);
+}
+.quick:focus-within::after {
+  inset: 2px;
+  box-shadow: inset 0 0 10px color-mix(in srgb, var(--accent) 24%, transparent);
 }
 .quick input {
   border: none;
@@ -80,6 +101,11 @@
   background: none;
   width: 100%;
   color: var(--text);
+}
+@media (forced-colors: none) {
+  .quick input:focus {
+    outline: none;
+  }
 }
 .quick input::placeholder {
   color: var(--text);
