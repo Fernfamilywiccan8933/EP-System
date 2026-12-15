@@ -433,7 +433,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     }
 
     [Fact]
-    public async Task TwoSuppliersOnOneTender_KeepEnvelopesSeparateThroughTechnicalOpening()
+    public async Task TwoSuppliersOnOneTender_ReleaseFinancialOnlyForPassingBids()
     {
         using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
         using var factory = baseFactory.WithWebHostBuilder(builder =>
@@ -497,6 +497,11 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(committeeMember, Assert.Single((await committee.Content.ReadFromJsonAsync<TenderCommitteeMemberResponse[]>())!));
 
         var alphaDocument = $"{openingPath}/bids/{alphaReceipt.Id}/document";
+        var alphaTechnicalReview = $"{openingPath}/bids/{alphaReceipt.Id}/evaluation";
+        var betaTechnicalReview = $"{openingPath}/bids/{betaReceipt.Id}/evaluation";
+        var financialPath = $"{tenders}/{tender.Id}/opening/financial";
+        using var prematureEvaluation = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 85 });
+        Assert.Equal(HttpStatusCode.Conflict, prematureEvaluation.StatusCode);
         using var sealedDownload = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
         Assert.Equal(HttpStatusCode.Conflict, sealedDownload.StatusCode);
         using var earlyOpen = await openingOfficer.SendAsync(HttpMethod.Post, openingPath);
@@ -536,8 +541,8 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.OK, downloaded.StatusCode);
         Assert.True(downloaded.Headers.CacheControl?.NoStore);
         Assert.Equal("%PDF-1.7 alpha technical", await downloaded.Content.ReadAsStringAsync());
-        using var noFinancialAccess = await reviewer.SendAsync(HttpMethod.Get, $"{tenders}/{tender.Id}/opening/financial/bids");
-        Assert.Equal(HttpStatusCode.NotFound, noFinancialAccess.StatusCode);
+        using var noFinancialAccess = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids");
+        Assert.Equal(HttpStatusCode.Conflict, noFinancialAccess.StatusCode);
 
         var tenant = new TenantContext();
         await using (var runtime = CreateDb(fixture.AppConnectionString, tenant))
@@ -554,10 +559,65 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             await uow.CommitAsync();
         }
 
+        using var officerCannotEvaluate = await openingOfficer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 85 });
+        Assert.Equal(HttpStatusCode.Forbidden, officerCannotEvaluate.StatusCode);
+        using var invalidQuality = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 101 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidQuality.StatusCode);
+        using var pass = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 85.25m, notes = "Compliant" });
+        Assert.Equal(HttpStatusCode.OK, pass.StatusCode);
+        using var partialOpen = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
+        Assert.Equal(HttpStatusCode.Conflict, partialOpen.StatusCode);
+        using var fail = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview, new { passed = false, notes = "Missing requirement" });
+        Assert.Equal(HttpStatusCode.OK, fail.StatusCode);
+        using var forbiddenFinancialRelease = await reviewer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenFinancialRelease.StatusCode);
+        using var financialRelease = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
+        Assert.Equal(HttpStatusCode.OK, financialRelease.StatusCode);
+        var financialStatus = await financialRelease.Content.ReadFromJsonAsync<EvaluationWorkspaceResponse>();
+        Assert.NotNull(financialStatus?.FinancialOpenedAtUtc);
+        Assert.Equal("USD", financialStatus.Currency);
+        using var changePassedAfterRelease = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview,
+            new { passed = true, qualityScore = 90 });
+        Assert.Equal(HttpStatusCode.Conflict, changePassedAfterRelease.StatusCode);
+        using var reopenFinancial = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "EUR" });
+        Assert.Equal(financialStatus, await reopenFinancial.Content.ReadFromJsonAsync<EvaluationWorkspaceResponse>());
+
+        using var financialList = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids");
+        Assert.Equal(HttpStatusCode.OK, financialList.StatusCode);
+        var financialBids = await financialList.Content.ReadFromJsonAsync<TenderPage<FinancialBidResponse>>();
+        Assert.NotNull(financialBids);
+        Assert.Equal(alphaReceipt.Id, Assert.Single(financialBids.Items).Id);
+        using var betaSealed = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{betaReceipt.Id}/document");
+        Assert.Equal(HttpStatusCode.NotFound, betaSealed.StatusCode);
+        using var alphaFinancial = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{alphaReceipt.Id}/document");
+        Assert.Equal(HttpStatusCode.OK, alphaFinancial.StatusCode);
+        Assert.Equal("%PDF-1.7 alpha financial", await alphaFinancial.Content.ReadAsStringAsync());
+        using var invalidPrice = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation", new { price = -1 });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidPrice.StatusCode);
+        using var priced = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation",
+            new { price = 1250.25m, notes = "Quoted total" });
+        Assert.Equal(HttpStatusCode.OK, priced.StatusCode);
+        using var persisted = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids");
+        var pricedBids = await persisted.Content.ReadFromJsonAsync<TenderPage<FinancialBidResponse>>();
+        Assert.Equal(1250.25m, Assert.Single(pricedBids!.Items).Evaluation!.Price);
+        await using (var runtime = CreateDb(fixture.AppConnectionString, tenant))
+        {
+            var uow = new UnitOfWork(runtime, tenant);
+            await uow.BeginEntityTransactionAsync(entityId);
+            await runtime.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT set_config('app.current_bid_reviewer', {reviewerId.ToString("D")}, true)");
+            var financialFiles = await runtime.BidDocuments.Where(file => file.TenderId == tender.Id && file.Envelope == BidEnvelope.Financial)
+                .Select(file => file.SupplierId).ToListAsync();
+            Assert.Equal(alpha.Id, Assert.Single(financialFiles));
+            await uow.CommitAsync();
+        }
+
         using var removed = await publisher.SendAsync(HttpMethod.Delete, $"{committeePath}/{committeeMember.MembershipId}");
         Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
         using var afterRemoval = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
         Assert.Equal(HttpStatusCode.Forbidden, afterRemoval.StatusCode);
+        using var financialAfterRemoval = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{alphaReceipt.Id}/document");
+        Assert.Equal(HttpStatusCode.Forbidden, financialAfterRemoval.StatusCode);
         await using (var db = CreateDb(fixture.BootstrapConnectionString))
         {
             var openedAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
@@ -567,6 +627,8 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
                 && entry.ActorUserId == reviewerId);
             using var metadata = JsonDocument.Parse(downloadAudit.MetadataJson!);
             Assert.Equal(alphaReceipt.Id, metadata.RootElement.GetProperty("bidId").GetGuid());
+            Assert.Single(await db.AuditLogs.Where(entry => entry.ResourceId == tender.Id.ToString("D")
+                && entry.Action == AuditActions.Entity.FinancialOpeningReleased).ToListAsync());
         }
 
         async Task<(Guid Id, ApiSession Session, string Path)> RegisterSupplierSessionAsync()

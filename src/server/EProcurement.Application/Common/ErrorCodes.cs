@@ -18,6 +18,12 @@ public static class ErrorCodes
     public const string BidDocumentInvalid = "bid_document_invalid";
     public const string BidDocumentTooLarge = "bid_document_too_large";
     public const string BidDocumentStorageUnavailable = "bid_document_storage_unavailable";
+    public const string TechnicalEvaluationLocked = "technical_evaluation_locked";
+    public const string TechnicalEvaluationInvalid = "technical_evaluation_invalid";
+    public const string EvaluationFileRequired = "evaluation_file_required";
+    public const string FinancialOpeningIncomplete = "financial_opening_incomplete";
+    public const string FinancialEnvelopeSealed = "financial_envelope_sealed";
+    public const string FinancialEvaluationInvalid = "financial_evaluation_invalid";
     public const string OpeningBeforeDeadline = "opening_before_deadline";
     public const string TechnicalEnvelopeSealed = "technical_envelope_sealed";
     public const string BidDeadlinePassed = "bid_deadline_passed";

@@ -18,7 +18,7 @@ namespace EProcurement.Infrastructure.Bids;
 
 internal sealed class BidOpeningService(
     ApplicationDbContext db, ITenantContext tenant, IRequestContext request, IUnitOfWork unitOfWork,
-    IPermissionEvaluator permissions, IAuditService audit, BidDocumentEncryption encryption, TimeProvider clock) : IBidOpeningService
+    IPermissionEvaluator permissions, IAuditService audit, BidDocumentEncryption encryption, TimeProvider clock) : IBidOpeningService, IBidEvaluationService
 {
     public async Task<IReadOnlyList<TenderCommitteeMemberResponse>> ListCommitteeAsync(
         Guid entityId, Guid tenderId, CancellationToken cancellationToken)
@@ -127,7 +127,9 @@ internal sealed class BidOpeningService(
             .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1)
             .Select(bid => new TechnicalBidResponse(bid.Id, bid.SubmittedAtUtc,
                 db.BidDocuments.Any(document => document.TenderId == tenderId
-                    && document.SupplierId == bid.SupplierId && document.Envelope == BidEnvelope.Technical)))
+                    && document.SupplierId == bid.SupplierId && document.Envelope == BidEnvelope.Technical),
+                db.TechnicalBidEvaluations.Where(item => item.GovernmentEntityId == entityId && item.TenderId == tenderId && item.BidId == bid.Id)
+                    .Select(item => new TechnicalEvaluationResponse(item.Passed, item.QualityScore, item.Notes)).SingleOrDefault()))
             .ToListAsync(cancellationToken);
         return TenderPagination.ToPage(rows);
     }
@@ -142,6 +144,12 @@ internal sealed class BidOpeningService(
                               where bid.GovernmentEntityId == entityId && bid.TenderId == tenderId && bid.Id == bidId
                                   && file.Envelope == BidEnvelope.Technical
                               select file).AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+        return await DownloadAsync(document, bidId, actor, entityId, tenderId, cancellationToken);
+    }
+
+    private async Task<BidDocumentDownload> DownloadAsync(BidDocument document, Guid bidId, Guid actor, Guid entityId,
+        Guid tenderId, CancellationToken cancellationToken)
+    {
         byte[] content;
         try
         {
@@ -152,12 +160,176 @@ internal sealed class BidOpeningService(
             throw new AppException(503, ErrorCodes.BidDocumentStorageUnavailable, "Bid document storage is unavailable.");
         }
 
-        StageAudit(AuditActions.Entity.TechnicalDocumentDownloaded, nameof(BidDocument), document.Id, actor, entityId,
-            new { tenderId, bidId, documentId = document.Id, envelope = "Technical", outcome = "allowed" });
+        var technical = document.Envelope == BidEnvelope.Technical;
+        var action = technical ? AuditActions.Entity.TechnicalDocumentDownloaded : AuditActions.Entity.FinancialDocumentDownloaded;
+        StageAudit(action, nameof(BidDocument), document.Id, actor, entityId,
+            new { tenderId, bidId, documentId = document.Id, envelope = document.Envelope.ToString(), outcome = "allowed" });
         await db.SaveChangesAsync(cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
-        return new BidDocumentDownload("technical.pdf", content);
+        return new BidDocumentDownload(technical ? "technical.pdf" : "financial.pdf", content);
     }
+
+    public async Task<EvaluationWorkspaceResponse> GetWorkspaceAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        var canOpen = await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityBidsOpen, cancellationToken);
+        var canManage = await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityTendersManageCommittee, cancellationToken);
+        var canReview = await IsCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+        if (!canOpen && !canManage && !canReview) throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
+        await GetTenderAsync(entityId, tenderId, cancellationToken);
+        var technical = await OpenedAtAsync(entityId, tenderId, cancellationToken);
+        var financial = await FinancialOpeningFor(entityId, tenderId).SingleOrDefaultAsync(cancellationToken);
+        return new EvaluationWorkspaceResponse(technical, financial?.OpenedAtUtc, financial?.Currency, canReview, canOpen, canManage);
+    }
+
+    public async Task<TechnicalEvaluationResponse> SaveTechnicalAsync(
+        Guid entityId, Guid tenderId, Guid bidId, TechnicalEvaluationRequest evaluation, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+        await LockTenderAsync(entityId, tenderId, cancellationToken);
+        await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
+
+        if (await FinancialOpeningFor(entityId, tenderId).AnyAsync(cancellationToken))
+            throw new AppException(409, ErrorCodes.TechnicalEvaluationLocked, "Technical evaluations are locked after financial opening.");
+
+        if (evaluation.Passed is null || (evaluation.Passed.Value
+            ? evaluation.QualityScore is not { } score || score < 0 || score > 100 || decimal.Round(score, 2) != score
+            : evaluation.QualityScore is not null))
+        {
+            throw new AppException(400, ErrorCodes.TechnicalEvaluationInvalid, "For a passing bid, enter a quality score from 0 to 100 with up to two decimal places.");
+        }
+
+        var bid = await BidFor(entityId, tenderId).SingleOrDefaultAsync(bid => bid.Id == bidId, cancellationToken) ?? throw NotFound();
+        if (evaluation.Passed.Value && !await DocumentsFor(bid, BidEnvelope.Technical).AnyAsync(cancellationToken))
+            throw new AppException(409, ErrorCodes.EvaluationFileRequired, "The file must be available before recording this evaluation.");
+
+        var saved = await TechnicalEvaluationsFor(entityId, tenderId).SingleOrDefaultAsync(item => item.BidId == bidId, cancellationToken);
+        if (saved is null)
+        {
+            saved = new TechnicalBidEvaluation { GovernmentEntityId = entityId, TenderId = tenderId, BidId = bidId };
+            db.TechnicalBidEvaluations.Add(saved);
+        }
+        saved.Passed = evaluation.Passed.Value;
+        saved.QualityScore = evaluation.QualityScore;
+        saved.Notes = evaluation.Notes?.Trim() ?? "";
+        saved.ReviewerUserId = actor;
+        saved.RecordedAtUtc = clock.GetUtcNow();
+        StageAudit(AuditActions.Entity.TechnicalEvaluationRecorded, nameof(Bid), bidId, actor, entityId, new { tenderId, saved.Passed });
+        await db.SaveChangesAsync(cancellationToken);
+        return new TechnicalEvaluationResponse(saved.Passed, saved.QualityScore, saved.Notes);
+    }
+
+    public async Task<EvaluationWorkspaceResponse> OpenFinancialAsync(
+        Guid entityId, Guid tenderId, string currency, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        if (!await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityBidsOpen, cancellationToken))
+            throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
+        await LockTenderAsync(entityId, tenderId, cancellationToken);
+        if (await FinancialOpeningFor(entityId, tenderId).AnyAsync(cancellationToken))
+            return await GetWorkspaceAsync(entityId, tenderId, cancellationToken);
+        if (await OpenedAtAsync(entityId, tenderId, cancellationToken) is not { } technicalOpenedAt)
+            throw new AppException(409, ErrorCodes.FinancialOpeningIncomplete, "Complete the technical reviews before financial opening.");
+
+        // This route needs only an aggregate over the tender's final bids, including for an officer outside the committee.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT set_config('app.current_financial_opening_tender', {tenderId.ToString("D")}, true)", cancellationToken);
+        var reviews = TechnicalEvaluationsFor(entityId, tenderId);
+        var missing = await BidFor(entityId, tenderId).AnyAsync(bid => !reviews.Any(review => review.BidId == bid.Id), cancellationToken);
+        if (missing || !await reviews.AnyAsync(review => review.Passed, cancellationToken))
+            throw new AppException(409, ErrorCodes.FinancialOpeningIncomplete, "Review every final bid and pass at least one before financial opening.");
+
+        var now = clock.GetUtcNow();
+        now = new DateTimeOffset(now.UtcTicks - now.UtcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+        var opening = new FinancialOpening
+        {
+            GovernmentEntityId = entityId, TenderId = tenderId, OpenedByUserId = actor,
+            OpenedAtUtc = now < technicalOpenedAt ? technicalOpenedAt : now, Currency = currency.ToUpperInvariant(),
+        };
+        db.FinancialOpenings.Add(opening);
+        StageAudit(AuditActions.Entity.FinancialOpeningReleased, nameof(Tender), tenderId, actor, entityId, new { opening.Currency });
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetWorkspaceAsync(entityId, tenderId, cancellationToken);
+    }
+
+    public async Task<TenderPage<FinancialBidResponse>> ListFinancialAsync(
+        Guid entityId, Guid tenderId, int page, CancellationToken cancellationToken)
+    {
+        await EnableFinancialAccessAsync(entityId, tenderId, cancellationToken);
+        var rows = await (from bid in PassedBids(entityId, tenderId)
+                          orderby bid.SubmittedAtUtc, bid.Id
+                          select new FinancialBidResponse(bid.Id, bid.SubmittedAtUtc,
+                              db.BidDocuments.Any(file => file.GovernmentEntityId == entityId && file.TenderId == tenderId
+                                  && file.SupplierId == bid.SupplierId && file.Envelope == BidEnvelope.Financial),
+                              db.FinancialBidEvaluations.Where(item => item.GovernmentEntityId == entityId && item.TenderId == tenderId
+                                  && item.BidId == bid.Id).Select(item => new FinancialEvaluationResponse(item.Price, item.Notes)).SingleOrDefault()))
+            .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1).ToListAsync(cancellationToken);
+        return TenderPagination.ToPage(rows);
+    }
+
+    public async Task<FinancialEvaluationResponse> SaveFinancialAsync(
+        Guid entityId, Guid tenderId, Guid bidId, FinancialEvaluationRequest evaluation, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+        await LockTenderAsync(entityId, tenderId, cancellationToken);
+        await EnableFinancialAccessAsync(entityId, tenderId, cancellationToken);
+        if (evaluation.Price is not { } price || price <= 0 || price > 9999999999999999.99m || decimal.Round(price, 2) != price)
+            throw new AppException(400, ErrorCodes.FinancialEvaluationInvalid, "Enter a positive price with up to two decimal places.");
+
+        var bid = await PassedBids(entityId, tenderId).SingleOrDefaultAsync(bid => bid.Id == bidId, cancellationToken) ?? throw NotFound();
+        if (!await DocumentsFor(bid, BidEnvelope.Financial).AnyAsync(cancellationToken))
+            throw new AppException(409, ErrorCodes.EvaluationFileRequired, "The file must be available before recording this evaluation.");
+
+        var saved = await db.FinancialBidEvaluations.SingleOrDefaultAsync(item => item.GovernmentEntityId == entityId
+            && item.TenderId == tenderId && item.BidId == bidId, cancellationToken);
+        if (saved is null)
+        {
+            saved = new FinancialBidEvaluation { GovernmentEntityId = entityId, TenderId = tenderId, BidId = bidId };
+            db.FinancialBidEvaluations.Add(saved);
+        }
+        saved.Price = price;
+        saved.Notes = evaluation.Notes?.Trim() ?? "";
+        saved.ReviewerUserId = actor;
+        saved.RecordedAtUtc = clock.GetUtcNow();
+        StageAudit(AuditActions.Entity.FinancialEvaluationRecorded, nameof(Bid), bidId, actor, entityId, new { tenderId });
+        await db.SaveChangesAsync(cancellationToken);
+        return new FinancialEvaluationResponse(saved.Price, saved.Notes);
+    }
+
+    public async Task<BidDocumentDownload> DownloadFinancialAsync(Guid entityId, Guid tenderId, Guid bidId, CancellationToken cancellationToken)
+    {
+        var actor = await EnableFinancialAccessAsync(entityId, tenderId, cancellationToken);
+        var bid = await PassedBids(entityId, tenderId).SingleOrDefaultAsync(item => item.Id == bidId, cancellationToken) ?? throw NotFound();
+        var document = await DocumentsFor(bid, BidEnvelope.Financial).AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+        return await DownloadAsync(document, bidId, actor, entityId, tenderId, cancellationToken);
+    }
+
+    private async Task<Guid> EnableFinancialAccessAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        var actor = await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
+        if (!await FinancialOpeningFor(entityId, tenderId).AnyAsync(cancellationToken))
+            throw new AppException(409, ErrorCodes.FinancialEnvelopeSealed, "Financial envelopes are sealed.");
+        return actor;
+    }
+
+    private IQueryable<FinancialOpening> FinancialOpeningFor(Guid entityId, Guid tenderId) =>
+        db.FinancialOpenings.Where(item => item.GovernmentEntityId == entityId && item.TenderId == tenderId);
+
+    private IQueryable<TechnicalBidEvaluation> TechnicalEvaluationsFor(Guid entityId, Guid tenderId) =>
+        db.TechnicalBidEvaluations.Where(item => item.GovernmentEntityId == entityId && item.TenderId == tenderId);
+
+    private IQueryable<Bid> BidFor(Guid entityId, Guid tenderId) =>
+        db.Bids.Where(bid => bid.GovernmentEntityId == entityId && bid.TenderId == tenderId);
+
+    private IQueryable<Bid> PassedBids(Guid entityId, Guid tenderId) =>
+        BidFor(entityId, tenderId).Where(bid => TechnicalEvaluationsFor(entityId, tenderId)
+            .Any(item => item.BidId == bid.Id && item.Passed));
+
+    private IQueryable<BidDocument> DocumentsFor(Bid bid, BidEnvelope envelope) =>
+        db.BidDocuments.Where(file => file.GovernmentEntityId == bid.GovernmentEntityId && file.TenderId == bid.TenderId
+            && file.SupplierId == bid.SupplierId && file.Envelope == envelope);
 
     private async Task<Guid> EnableTechnicalAccessAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
     {
@@ -176,12 +348,15 @@ internal sealed class BidOpeningService(
 
     private async Task RequireCommitteeAsync(Guid entityId, Guid tenderId, Guid actor, CancellationToken cancellationToken)
     {
-        var active = await (from assignment in Committee(entityId, tenderId)
+        if (!await IsCommitteeAsync(entityId, tenderId, actor, cancellationToken))
+            throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
+    }
+
+    private Task<bool> IsCommitteeAsync(Guid entityId, Guid tenderId, Guid actor, CancellationToken cancellationToken) =>
+        (from assignment in Committee(entityId, tenderId)
                             join membership in db.EntityMemberships on assignment.EntityMembershipId equals membership.Id
                             where membership.UserId == actor && membership.Status == MembershipStatus.Active
                             select assignment).AnyAsync(cancellationToken);
-        if (!active) throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
-    }
 
     private Task<bool> HasEntityPermissionAsync(Guid actor, Guid entityId, string permission, CancellationToken cancellationToken) =>
         permissions.HasPermissionAsync(actor, permission, entityId, null, null, null, cancellationToken);

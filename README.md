@@ -7,7 +7,7 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 - **Phase 1 complete.** Sign-in, session rotation, context switching, role-based permissions, membership administration, platform audit, and Arabic and English navigation are available.
 - **Phase 2 underway.** Staff can draft, edit, and publish tenders in Arabic and English. Eligible suppliers can browse published tenders and read their details in either language. PostgreSQL row-level security enforces tenant and supplier access to tender content.
 - **Bilingual bid submission and sealed envelopes.** Eligible suppliers can open a published tender, save technical and financial PDFs, submit a final bid, and retrieve their files and receipt in English or Arabic.
-- **Technical opening API.** An opening officer can release the technical envelopes after the deadline. Assigned committee members can then download technical PDFs from final bids. Financial envelopes remain sealed. Committee and opening screens follow on Day 8.
+- **Bilingual opening and evaluation.** Committee managers assign reviewers on the published tender. Opening officers release technical envelopes after closing and financial envelopes after technical review. Assigned reviewers enter compliance, quality, and quoted prices.
 
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
@@ -186,7 +186,17 @@ These routes start at `/api/entities/{governmentEntityId}/tenders/{tenderId}` an
 | `GET /opening/technical/bids?page=1` | Assigned active committee members list final bid references and technical file availability after release. |
 | `GET /opening/technical/bids/{bidId}/document` | Assigned active committee members download a final bid's technical PDF after release. |
 
-The audit log records assignments, removals, the release, and authorized technical downloads. An opening officer also needs a committee assignment to read released files. The Day 7 API does not release financial envelopes.
+The audit log records assignments, removals, releases, evaluations, and authorized downloads. An opening officer also needs a committee assignment to read released files.
+
+### Evaluation and financial opening
+
+Open a published tender under **Entity tenders** and look for **Opening and evaluation**. The screen shows actions available to the opening officer, committee manager, or assigned reviewer.
+
+- The demo uses the same criteria on every tender. Reviewers mark technical compliance as pass or fail and enter a quality score from 0 to 100 for a passing bid. The committee keeps a single current review per bid and can revise it until financial opening. Each save is audited.
+- Financial opening requires a saved decision on every final bid and at least one pass. The opening officer enters one three-letter currency code for the tender. The release locks the technical reviews. Only technically passing bids can appear in the financial list or yield a financial PDF.
+- Assigned reviewers record the quoted price in the tender currency and can include notes. This preserves inputs for Day 9 scoring.
+
+Under the same tender route, use `GET /opening` for status and capabilities, `PUT /opening/technical/bids/{bidId}/evaluation` for technical review, and `POST /opening/financial` for release. Assigned reviewers then use `GET /opening/financial/bids`, `GET /opening/financial/bids/{bidId}/document`, and `PUT /opening/financial/bids/{bidId}/evaluation`.
 
 ## Frontend
 

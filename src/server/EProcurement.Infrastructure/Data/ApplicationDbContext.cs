@@ -65,6 +65,12 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
 
     public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
 
+    public DbSet<FinancialOpening> FinancialOpenings => Set<FinancialOpening>();
+
+    public DbSet<TechnicalBidEvaluation> TechnicalBidEvaluations => Set<TechnicalBidEvaluation>();
+
+    public DbSet<FinancialBidEvaluation> FinancialBidEvaluations => Set<FinancialBidEvaluation>();
+
     public DbSet<TechnicalOpening> TechnicalOpenings => Set<TechnicalOpening>();
 
     public DbSet<TenderCommitteeMember> TenderCommitteeMembers => Set<TenderCommitteeMember>();
@@ -100,6 +106,9 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
         modelBuilder.ApplyConfiguration(new TenderConfiguration());
         modelBuilder.ApplyConfiguration(new BidConfiguration());
         modelBuilder.ApplyConfiguration(new TechnicalOpeningConfiguration());
+        modelBuilder.ApplyConfiguration(new FinancialOpeningConfiguration());
+        modelBuilder.ApplyConfiguration(new TechnicalBidEvaluationConfiguration());
+        modelBuilder.ApplyConfiguration(new FinancialBidEvaluationConfiguration());
         modelBuilder.ApplyConfiguration(new TenderCommitteeMemberConfiguration());
         modelBuilder.ApplyConfiguration(new BidDocumentConfiguration());
         modelBuilder.ApplyConfiguration(new TenderTranslationConfiguration());

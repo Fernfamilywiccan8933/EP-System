@@ -6,7 +6,7 @@ namespace EProcurement.Application.Bids;
 public sealed record AssignCommitteeMemberRequest([Required, EmailAddress, StringLength(254)] string Email);
 public sealed record TenderCommitteeMemberResponse(Guid MembershipId, string Email);
 public sealed record TechnicalOpeningResponse(DateTimeOffset? OpenedAtUtc);
-public sealed record TechnicalBidResponse(Guid Id, DateTimeOffset SubmittedAtUtc, bool HasTechnicalDocument);
+public sealed record TechnicalBidResponse(Guid Id, DateTimeOffset SubmittedAtUtc, bool HasTechnicalDocument, TechnicalEvaluationResponse? Evaluation);
 
 public interface IBidOpeningService
 {

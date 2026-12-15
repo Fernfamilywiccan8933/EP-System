@@ -34,8 +34,11 @@ public sealed class TenderService(
             .Where(permission => permission.Name == PermissionNames.TenderViewInternal && permission.Scope == PermissionScope.Tender)
             .Select(permission => permission.TenderId);
 
-        var query = db.Tenders.AsNoTracking()
-            .Where(tender => tender.GovernmentEntityId == governmentEntityId && (canPublish || assigned.Contains(tender.Id)));
+        var manageOpening = await CanManageOpeningAsync(actorId, governmentEntityId, cancellationToken);
+        var committeeTenders = CommitteeTenders(actorId, governmentEntityId);
+        var query = db.Tenders.AsNoTracking().Where(tender => tender.GovernmentEntityId == governmentEntityId
+            && (canPublish || assigned.Contains(tender.Id)
+                || (tender.Status == TenderStatus.Published && (manageOpening || committeeTenders.Contains(tender.Id)))));
         if (status is { } selectedStatus)
         {
             query = query.Where(tender => tender.Status == selectedStatus);
@@ -58,7 +61,11 @@ public sealed class TenderService(
             && !await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersPublish,
                 governmentEntityId, null, null, null, cancellationToken))
         {
-            throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
+            var manageOpening = await CanManageOpeningAsync(actorId, governmentEntityId, cancellationToken);
+            var committee = CommitteeTenders(actorId, governmentEntityId);
+            if (!await db.Tenders.AnyAsync(item => item.Id == tenderId && item.GovernmentEntityId == governmentEntityId
+                    && item.Status == TenderStatus.Published && (manageOpening || committee.Contains(item.Id)), cancellationToken))
+                throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
         }
 
         var tender = await db.Tenders.AsNoTracking().Include(item => item.Translations)
@@ -157,6 +164,17 @@ public sealed class TenderService(
         await SaveAsync(tender, actorId, AuditActions.Entity.TenderPublished, cancellationToken);
         return Map(tender, canEdit: false);
     }
+
+    private IQueryable<Guid> CommitteeTenders(Guid actorId, Guid entityId) =>
+        from member in db.TenderCommitteeMembers
+        join membership in db.EntityMemberships on member.EntityMembershipId equals membership.Id
+        where member.GovernmentEntityId == entityId && membership.UserId == actorId
+            && membership.Status == MembershipStatus.Active
+        select member.TenderId;
+
+    private async Task<bool> CanManageOpeningAsync(Guid actorId, Guid entityId, CancellationToken cancellationToken) =>
+        await permissions.HasPermissionAsync(actorId, PermissionNames.EntityBidsOpen, entityId, null, null, null, cancellationToken)
+        || await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersManageCommittee, entityId, null, null, null, cancellationToken);
 
     private Guid RequireActor(Guid governmentEntityId)
     {

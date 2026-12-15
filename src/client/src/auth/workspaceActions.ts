@@ -22,7 +22,7 @@ export function workspaceActions(capabilities: CapabilitiesResponse | null) {
       navLabel: 'nav.entityTenders',
       homeLabel: 'home.actions.entityTenders',
       scope: 'entity',
-      available: canCreateTender || (entity && has(Permissions.entityTendersPublish)),
+      available: entity,
     },
     {
       to: '/supplier/tenders',

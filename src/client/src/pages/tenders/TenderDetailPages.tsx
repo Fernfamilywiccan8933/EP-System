@@ -1,5 +1,5 @@
 import { SupplierBidPanel } from './SupplierBidPanel'
-import { useCallback, useId, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/httpClient'
@@ -15,6 +15,10 @@ import { direction, languageFor, localDateInput, translated, validFutureDeadline
 import { tenderApiFieldErrors, translationReady } from './tenderValidation'
 import { useTenderClock } from './useTenderClock'
 import { useTenderFieldFeedback } from './useTenderFieldFeedback'
+
+const TenderEvaluationPanel = lazy(async () => ({
+  default: (await import('./TenderEvaluationPanel')).TenderEvaluationPanel,
+}))
 
 export function NewEntityTenderPage() {
   const { capabilities } = useAuth()
@@ -57,7 +61,7 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
   const locale = languageFor(i18n.language)
   const title = translated(tender.translations, locale)
   const isDraft = tender.status === 'Draft'
-  const now = useTenderClock(isDraft)
+  const now = useTenderClock()
   const canPublish = isDraft && hasPermission(Permissions.entityTendersPublish)
   const ready = {
     en: translationReady(tender.translations.find((translation) => translation.language === 'en')),
@@ -106,6 +110,11 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
           ))}
         </div>
       </div>
+      {!isDraft && (
+        <Suspense fallback={<LoadingPanel />}>
+          <TenderEvaluationPanel entityId={entityId} tenderId={tender.id} deadline={tender.submissionDeadlineUtc} now={now} />
+        </Suspense>
+      )}
       {canReviewPublication ? <PublishForm entityId={entityId} tender={tender} now={now}
         onPublished={(result) => { setTender(result); setPublished(true) }} />
         : canPublish ? <p className="tender-hint">{t(tender.canEdit ? 'tenders.bothToPublish' : 'tenders.askDraftEditor')}</p> : null}

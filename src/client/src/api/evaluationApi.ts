@@ -1,0 +1,41 @@
+import { apiFetch } from './httpClient'
+import type { TenderPage } from './tenderApi'
+
+export type OpeningStatus = {
+  technicalOpenedAtUtc: string | null
+  financialOpenedAtUtc: string | null
+  currency: string | null
+  canReview: boolean
+  canOpen: boolean
+  canManageCommittee: boolean
+}
+export type CommitteeMember = { membershipId: string; email: string }
+export type TechnicalEvaluation = { passed: boolean; qualityScore: number | null; notes: string }
+export type FinancialEvaluation = { price: number; notes: string }
+type SubmittedBid = { id: string; submittedAtUtc: string }
+export type TechnicalBid = SubmittedBid & { hasTechnicalDocument: boolean; evaluation: TechnicalEvaluation | null }
+export type FinancialBid = SubmittedBid & { hasFinancialDocument: boolean; evaluation: FinancialEvaluation | null }
+
+export function evaluationApi(entityId: string, tenderId: string) {
+  const tender = `/api/entities/${entityId}/tenders/${tenderId}`
+  const opening = `${tender}/opening`
+  return {
+    get: (signal: AbortSignal) => apiFetch<OpeningStatus>(opening, { signal }),
+    committee: (signal: AbortSignal) => apiFetch<CommitteeMember[]>(`${tender}/committee`, { signal }),
+    assign: (email: string) => apiFetch<CommitteeMember>(`${tender}/committee`, { method: 'POST', body: JSON.stringify({ email }) }),
+    remove: (id: string) => apiFetch<void>(`${tender}/committee/${id}`, { method: 'DELETE' }),
+    openTechnical: () => apiFetch(`${opening}/technical`, { method: 'POST' }),
+    openFinancial: (currency: string) => apiFetch(`${opening}/financial`, { method: 'POST', body: JSON.stringify({ currency }) }),
+    technicalBids: (page: number, signal: AbortSignal) =>
+      apiFetch<TenderPage<TechnicalBid>>(`${opening}/technical/bids?page=${page}`, { signal }),
+    financialBids: (page: number, signal: AbortSignal) =>
+      apiFetch<TenderPage<FinancialBid>>(`${opening}/financial/bids?page=${page}`, { signal }),
+    download: (type: 'technical' | 'financial', id: string) =>
+      apiFetch<Blob>(`${opening}/${type}/bids/${id}/document`, { responseType: 'blob' }),
+    saveTechnical: (id: string, evaluation: TechnicalEvaluation) =>
+      apiFetch<TechnicalEvaluation>(`${opening}/technical/bids/${id}/evaluation`, { method: 'PUT', body: JSON.stringify(evaluation) }),
+    saveFinancial: (id: string, evaluation: FinancialEvaluation) =>
+      apiFetch<FinancialEvaluation>(`${opening}/financial/bids/${id}/evaluation`, { method: 'PUT', body: JSON.stringify(evaluation) }),
+  }
+}
+export type EvaluationApi = ReturnType<typeof evaluationApi>
