@@ -427,6 +427,12 @@ namespace EProcurement.Infrastructure.Migrations
                         },
                         new
                         {
+                            Id = new Guid("1bcdcd7d-8d0f-506a-a31a-f33fe560dc68"),
+                            Name = "platform.users.invite",
+                            RequiredScope = "Platform"
+                        },
+                        new
+                        {
                             Id = new Guid("e90b7aa5-5915-5547-8d53-8763f729bebf"),
                             Name = "entity.users.manage",
                             RequiredScope = "Entity"
@@ -716,6 +722,11 @@ namespace EProcurement.Infrastructure.Migrations
                         {
                             RoleDefinitionId = new Guid("205db726-a7b2-5da7-9650-572c71a11f26"),
                             PermissionDefinitionId = new Guid("41a3ad3e-d0a0-54b6-bf1f-6cec582452b7")
+                        },
+                        new
+                        {
+                            RoleDefinitionId = new Guid("205db726-a7b2-5da7-9650-572c71a11f26"),
+                            PermissionDefinitionId = new Guid("1bcdcd7d-8d0f-506a-a31a-f33fe560dc68")
                         },
                         new
                         {

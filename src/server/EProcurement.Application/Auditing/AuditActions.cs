@@ -30,6 +30,8 @@ public static class AuditActions
 
     public static class Platform
     {
+        public const string AccountInvited = "platform.account.invited";
+        public const string SupplierCreated = "platform.supplier.created";
         public const string EntityCreated = "platform.entity.created";
         public const string EntitySuspended = "platform.entity.suspended";
         public const string EntityUpdated = "platform.entity.updated";
@@ -70,6 +72,8 @@ public static class AuditActions
     public static IReadOnlyList<string> PlatformMutations { get; } =
     [
         Platform.EntityCreated,
+        Platform.AccountInvited,
+        Platform.SupplierCreated,
         Platform.EntitySuspended,
         Platform.EntityUpdated,
         Platform.CrossEntityGrantCreated,

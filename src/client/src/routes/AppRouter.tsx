@@ -1,3 +1,5 @@
+import { AccountEnrollmentPage } from '../pages/AccountEnrollmentPage'
+import { SignUpPage } from '../pages/SignUpPage'
 import { createBrowserRouter, createRoutesFromElements, Outlet, Route } from 'react-router-dom'
 import { canAccessPlatformEntities, Permissions } from '../api/permissions'
 import { AppShell } from '../components/AppShell'
@@ -20,10 +22,16 @@ export function createAppRouter() {
   return createBrowserRouter(createRoutesFromElements(
       <Route element={<ScreenPresentation />}>
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/signup" element={<SignUpPage />} />
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<HomePage />} />
             <Route path="context" element={<ContextPickerPage />} />
+            <Route path="platform/user-enrollment" element={
+              <RequirePermission check={permissions => permissions.includes(Permissions.platformUsersInvite)}>
+                <AccountEnrollmentPage />
+              </RequirePermission>
+            } />
             <Route path="entity/tenders" element={<TenderIndexPage />} />
             <Route path="entity/tenders/new" element={
               <RequirePermission check={(permissions) => permissions.includes(Permissions.entityTendersCreate)}>

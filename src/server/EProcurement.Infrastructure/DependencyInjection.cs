@@ -67,6 +67,7 @@ public static class DependencyInjection
         services.AddScoped<IEntityAccessGuard, EntityAccessGuard>();
         services.AddScoped<ISupplierAccessGuard, SupplierAccessGuard>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IAccountEnrollment, AccountEnrollmentService>();
         services.AddScoped<IDiscoveryService, DiscoveryService>();
         services.AddScoped<IPlatformEntityService, PlatformEntityService>();
         services.AddScoped<ICrossEntityGrantService, CrossEntityGrantService>();

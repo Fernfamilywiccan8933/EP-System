@@ -8,6 +8,7 @@ public static class PermissionNames
     public const string PlatformCrossEntityGrantManage = "platform.cross_entity_grant.manage";
     public const string PlatformAuditRead = "platform.audit.read";
     public const string PlatformReportsCrossEntity = "platform.reports.cross_entity";
+    public const string PlatformUsersInvite = "platform.users.invite";
     public const string PlatformUsersBreakGlass = "platform.users.break_glass";
 
     public const string EntityUsersManage = "entity.users.manage";
@@ -47,6 +48,7 @@ public static class PermissionNames
         PlatformAuditRead,
         PlatformReportsCrossEntity,
         PlatformUsersBreakGlass,
+        PlatformUsersInvite,
         EntityUsersManage,
         EntitySettingsManage,
         EntitySupplierEligibilityManage,

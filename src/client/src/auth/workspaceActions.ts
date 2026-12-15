@@ -60,6 +60,13 @@ export function workspaceActions(capabilities: CapabilitiesResponse | null) {
       available: supplier && has(Permissions.supplierUsersManage),
     },
     {
+      to: '/platform/user-enrollment',
+      navLabel: 'enrollment.title',
+      homeLabel: 'enrollment.title',
+      scope: 'platform',
+      available: has(Permissions.platformUsersInvite),
+    },
+    {
       to: '/platform/audit',
       navLabel: 'nav.platformAudit',
       homeLabel: 'home.actions.platformAudit',

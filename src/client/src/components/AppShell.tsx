@@ -27,6 +27,7 @@ const icons: Record<string, LucideIcon> = {
   '/context': LogIn,
   '/platform/entities': Building2,
   '/platform/grants': Handshake,
+  '/platform/user-enrollment': Users,
   '/platform/audit': ScrollText,
   '/entity/memberships': Users,
   '/supplier/memberships': Users,

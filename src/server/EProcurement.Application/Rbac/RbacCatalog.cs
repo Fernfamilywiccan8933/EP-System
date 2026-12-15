@@ -37,6 +37,7 @@ public static class RbacCatalog
             PermissionNames.PlatformAuditRead,
             PermissionNames.PlatformReportsCrossEntity,
             PermissionNames.PlatformUsersBreakGlass,
+            PermissionNames.PlatformUsersInvite,
         ]),
         Role(RoleNames.EntityAdministrator, RoleAssignmentKind.EntityMembershipRole,
         [
@@ -114,6 +115,7 @@ public static class RbacCatalog
             (PermissionNames.PlatformAuditRead, PermissionScope.Platform),
             (PermissionNames.PlatformReportsCrossEntity, PermissionScope.Platform),
             (PermissionNames.PlatformUsersBreakGlass, PermissionScope.Platform),
+            (PermissionNames.PlatformUsersInvite, PermissionScope.Platform),
             (PermissionNames.EntityUsersManage, PermissionScope.Entity),
             (PermissionNames.EntitySettingsManage, PermissionScope.Entity),
             (PermissionNames.EntitySupplierEligibilityManage, PermissionScope.Entity),

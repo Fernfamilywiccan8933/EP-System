@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { Activity } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -95,6 +96,7 @@ export function LoginPage() {
             {submitting ? t('auth.signingIn') : t('auth.signIn')}
           </button>
         </form>
+        <Link to="/signup">{t('enrollment.signup')}</Link>
       </main>
     </div>
   )

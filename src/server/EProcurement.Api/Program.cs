@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using EProcurement.Api;
 using EProcurement.Api.Tenancy;
 using EProcurement.Application;
@@ -6,6 +7,7 @@ using EProcurement.Infrastructure;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApplication();
+builder.Services.AddDataProtection().SetApplicationName("EProcurement");
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApi(builder.Configuration, builder.Environment);
 if (builder.Environment.IsDevelopment())

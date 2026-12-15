@@ -127,6 +127,17 @@ dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj --launc
 
 Administration endpoints cover platform entities, cross-entity grants, platform audit logs, entity memberships, and supplier memberships. Inspect them in Swagger or in the [Phase 1 integration tests](tests/EProcurement.IntegrationTests/Phase1/).
 
+### Invite government and supplier users
+
+1. Sign in as a platform administrator and open **User invitations**.
+2. Choose **Government entity** or **Supplier organization**, then select the organization and role. For a new supplier, use **Add supplier organization** on the same page first. Government entities are created under **Government entities**.
+3. Enter the user's email and select **Create invitation link**. Share the link privately with that person. It expires after 24 hours and stops working when the invited email has an account.
+4. The recipient opens the invitation, chooses a password, signs in, and selects the organization under **Context**.
+
+Use **Entity Administrator** to bootstrap a government membership manager, **Procurement Officer** for a user who creates and publishes tenders, **Supplier Organization Admin** to bootstrap supplier membership management, and **Supplier User** for tender browsing and bidding. A supplier also needs an active registration with an issuing entity before it can see or bid on its tenders. Existing accounts can be added under **Entity users** or **Supplier users** by an administrator of that organization.
+
+The API uses ASP.NET Core Data Protection for invitation links. Keep its key ring persistent and private when deploying or running multiple instances. Share links using the same frontend address the recipient can reach.
+
 ### Tender API
 
 Sign in and select the active government entity. Use `/api/entities/{governmentEntityId}/tenders` as the base path.

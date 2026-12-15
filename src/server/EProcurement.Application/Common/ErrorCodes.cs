@@ -5,6 +5,9 @@ public static class ErrorCodes
     public const string InvalidCredentials = "invalid_credentials";
     public const string AccessDenied = "access_denied";
     public const string NotFound = "not_found";
+    public const string InvitationInvalid = "invitation_invalid";
+    public const string InvitationPassword = "invitation_password";
+    public const string InvitationAccountExists = "invitation_account_exists";
     public const string Conflict = "conflict";
     public const string Validation = "validation";
     public const string Csrf = "csrf";
