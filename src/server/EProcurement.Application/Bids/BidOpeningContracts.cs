@@ -1,0 +1,20 @@
+using System.ComponentModel.DataAnnotations;
+using EProcurement.Application.Tenders;
+
+namespace EProcurement.Application.Bids;
+
+public sealed record AssignCommitteeMemberRequest([Required, EmailAddress, StringLength(254)] string Email);
+public sealed record TenderCommitteeMemberResponse(Guid MembershipId, string Email);
+public sealed record TechnicalOpeningResponse(DateTimeOffset? OpenedAtUtc);
+public sealed record TechnicalBidResponse(Guid Id, DateTimeOffset SubmittedAtUtc, bool HasTechnicalDocument);
+
+public interface IBidOpeningService
+{
+    Task<IReadOnlyList<TenderCommitteeMemberResponse>> ListCommitteeAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken);
+    Task<TenderCommitteeMemberResponse> AssignAsync(Guid entityId, Guid tenderId, string email, CancellationToken cancellationToken);
+    Task RemoveAsync(Guid entityId, Guid tenderId, Guid membershipId, CancellationToken cancellationToken);
+    Task<TechnicalOpeningResponse> GetOpeningAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken);
+    Task<TechnicalOpeningResponse> OpenTechnicalAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken);
+    Task<TenderPage<TechnicalBidResponse>> ListTechnicalAsync(Guid entityId, Guid tenderId, int page, CancellationToken cancellationToken);
+    Task<BidDocumentDownload> DownloadTechnicalAsync(Guid entityId, Guid tenderId, Guid bidId, CancellationToken cancellationToken);
+}

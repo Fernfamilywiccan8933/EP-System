@@ -18,6 +18,8 @@ public static class ErrorCodes
     public const string BidDocumentInvalid = "bid_document_invalid";
     public const string BidDocumentTooLarge = "bid_document_too_large";
     public const string BidDocumentStorageUnavailable = "bid_document_storage_unavailable";
+    public const string OpeningBeforeDeadline = "opening_before_deadline";
+    public const string TechnicalEnvelopeSealed = "technical_envelope_sealed";
     public const string BidDeadlinePassed = "bid_deadline_passed";
     public const string BidAlreadySubmitted = "bid_already_submitted";
     public const string BidSubmissionUnavailable = "bid_submission_unavailable";

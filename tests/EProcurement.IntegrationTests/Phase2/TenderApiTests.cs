@@ -433,7 +433,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     }
 
     [Fact]
-    public async Task TwoSuppliersOnOneTender_KeepEnvelopesAndReceiptsSeparate()
+    public async Task TwoSuppliersOnOneTender_KeepEnvelopesSeparateThroughTechnicalOpening()
     {
         using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
         using var factory = baseFactory.WithWebHostBuilder(builder =>
@@ -462,6 +462,112 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.NotEqual(alphaReceipt.Id, betaReceipt.Id);
         Assert.Equal(alpha.Id, alphaReceipt.SupplierId);
         Assert.Equal(beta.Id, betaReceipt.SupplierId);
+
+        var draftOnly = await RegisterSupplierSessionAsync();
+        using (var draftFiles = factory.CreateClient())
+        {
+            draftFiles.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", draftOnly.Session.AccessToken);
+            using var staged = await UploadPdfAsync(draftFiles, $"{draftOnly.Path}/documents/technical", "%PDF-1.7 draft only"u8.ToArray());
+            Assert.Equal(HttpStatusCode.OK, staged.StatusCode);
+        }
+
+        var (reviewer, reviewerId) = await CreateActorAsync(factory, entityId, RoleNames.TenderCreator);
+        var (openingOfficer, officerId) = await CreateActorAsync(factory, entityId, RoleNames.BidOpeningOfficer);
+        var outsideEntity = await CreateEntityAsync(factory);
+        var (outside, outsideId) = await CreateActorAsync(factory, outsideEntity, RoleNames.ProcurementOfficer);
+        var openingPath = $"{tenders}/{tender.Id}/opening/technical";
+        var committeePath = $"{tenders}/{tender.Id}/committee";
+        string reviewerEmail;
+        string outsiderEmail;
+        await using (var db = CreateDb(fixture.BootstrapConnectionString))
+        {
+            reviewerEmail = (await db.Users.SingleAsync(user => user.Id == reviewerId)).Email!;
+            outsiderEmail = (await db.Users.SingleAsync(user => user.Id == outsideId)).Email!;
+        }
+
+        using var outsideAssignment = await publisher.SendAsync(HttpMethod.Post, committeePath, new { email = outsiderEmail });
+        Assert.Equal(HttpStatusCode.NotFound, outsideAssignment.StatusCode);
+        using var officerCannotAssign = await openingOfficer.SendAsync(HttpMethod.Post, committeePath, new { email = reviewerEmail });
+        Assert.Equal(HttpStatusCode.Forbidden, officerCannotAssign.StatusCode);
+        using var assignment = await publisher.SendAsync(HttpMethod.Post, committeePath, new { email = reviewerEmail });
+        Assert.Equal(HttpStatusCode.OK, assignment.StatusCode);
+        var committeeMember = await assignment.Content.ReadFromJsonAsync<TenderCommitteeMemberResponse>();
+        Assert.NotNull(committeeMember);
+        using var committee = await publisher.SendAsync(HttpMethod.Get, committeePath);
+        Assert.Equal(committeeMember, Assert.Single((await committee.Content.ReadFromJsonAsync<TenderCommitteeMemberResponse[]>())!));
+
+        var alphaDocument = $"{openingPath}/bids/{alphaReceipt.Id}/document";
+        using var sealedDownload = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
+        Assert.Equal(HttpStatusCode.Conflict, sealedDownload.StatusCode);
+        using var earlyOpen = await openingOfficer.SendAsync(HttpMethod.Post, openingPath);
+        Assert.Equal(HttpStatusCode.Conflict, earlyOpen.StatusCode);
+        using var crossTenant = await outside.SendAsync(HttpMethod.Get, alphaDocument);
+        Assert.Equal(HttpStatusCode.Forbidden, crossTenant.StatusCode);
+
+        // Advance the local fixture's closing instant without waiting on the wall clock.
+        await using (var db = CreateDb(fixture.BootstrapConnectionString))
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "Tenders" SET "SubmissionDeadlineUtc" = statement_timestamp() WHERE "Id" = {tender.Id}
+                """);
+        }
+        using var stillSealed = await reviewer.SendAsync(HttpMethod.Get, $"{openingPath}/bids");
+        Assert.Equal(HttpStatusCode.Conflict, stillSealed.StatusCode);
+        using var reviewerCannotOpen = await reviewer.SendAsync(HttpMethod.Post, openingPath);
+        Assert.Equal(HttpStatusCode.Forbidden, reviewerCannotOpen.StatusCode);
+
+        var attempts = await Task.WhenAll(openingOfficer.SendAsync(HttpMethod.Post, openingPath),
+            openingOfficer.SendAsync(HttpMethod.Post, openingPath));
+        using var opened = attempts[0];
+        using var repeated = attempts[1];
+        Assert.All(attempts, attempt => Assert.Equal(HttpStatusCode.OK, attempt.StatusCode));
+        var release = await opened.Content.ReadFromJsonAsync<TechnicalOpeningResponse>();
+        Assert.NotNull(release?.OpenedAtUtc);
+        Assert.Equal(release, await repeated.Content.ReadFromJsonAsync<TechnicalOpeningResponse>());
+        using var officerCannotReview = await openingOfficer.SendAsync(HttpMethod.Get, alphaDocument);
+        Assert.Equal(HttpStatusCode.Forbidden, officerCannotReview.StatusCode);
+        using var listed = await reviewer.SendAsync(HttpMethod.Get, $"{openingPath}/bids");
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
+        var technicalBids = await listed.Content.ReadFromJsonAsync<TenderPage<TechnicalBidResponse>>();
+        Assert.NotNull(technicalBids);
+        Assert.Equal(2, technicalBids.Items.Count);
+        Assert.All(technicalBids.Items, item => Assert.True(item.HasTechnicalDocument));
+        using var downloaded = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
+        Assert.Equal(HttpStatusCode.OK, downloaded.StatusCode);
+        Assert.True(downloaded.Headers.CacheControl?.NoStore);
+        Assert.Equal("%PDF-1.7 alpha technical", await downloaded.Content.ReadAsStringAsync());
+        using var noFinancialAccess = await reviewer.SendAsync(HttpMethod.Get, $"{tenders}/{tender.Id}/opening/financial/bids");
+        Assert.Equal(HttpStatusCode.NotFound, noFinancialAccess.StatusCode);
+
+        var tenant = new TenantContext();
+        await using (var runtime = CreateDb(fixture.AppConnectionString, tenant))
+        {
+            var uow = new UnitOfWork(runtime, tenant);
+            await uow.BeginEntityTransactionAsync(entityId);
+            await runtime.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT set_config('app.current_bid_reviewer', {reviewerId.ToString("D")}, true)");
+            var files = await runtime.BidDocuments.Where(file => file.TenderId == tender.Id)
+                .Select(file => new { file.Envelope, file.SupplierId }).ToListAsync();
+            Assert.Equal(2, files.Count);
+            Assert.All(files, file => Assert.Equal(BidEnvelope.Technical, file.Envelope));
+            Assert.DoesNotContain(files, file => file.SupplierId == draftOnly.Id);
+            await uow.CommitAsync();
+        }
+
+        using var removed = await publisher.SendAsync(HttpMethod.Delete, $"{committeePath}/{committeeMember.MembershipId}");
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        using var afterRemoval = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
+        Assert.Equal(HttpStatusCode.Forbidden, afterRemoval.StatusCode);
+        await using (var db = CreateDb(fixture.BootstrapConnectionString))
+        {
+            var openedAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
+                && entry.Action == AuditActions.Entity.TechnicalOpeningReleased);
+            Assert.Equal(officerId, openedAudit.ActorUserId);
+            var downloadAudit = await db.AuditLogs.SingleAsync(entry => entry.Action == AuditActions.Entity.TechnicalDocumentDownloaded
+                && entry.ActorUserId == reviewerId);
+            using var metadata = JsonDocument.Parse(downloadAudit.MetadataJson!);
+            Assert.Equal(alphaReceipt.Id, metadata.RootElement.GetProperty("bidId").GetGuid());
+        }
 
         async Task<(Guid Id, ApiSession Session, string Path)> RegisterSupplierSessionAsync()
         {

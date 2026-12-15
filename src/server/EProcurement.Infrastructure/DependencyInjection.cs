@@ -78,6 +78,7 @@ public static class DependencyInjection
         services.AddScoped<ITenderService, TenderService>();
         services.AddScoped<IPublishedTenderService, PublishedTenderService>();
         services.AddScoped<IBidService, BidService>();
+        services.AddScoped<IBidOpeningService, BidOpeningService>();
         services.AddSingleton<BidDocumentEncryption>();
         services.AddScoped<IBidDocumentService, BidDocumentService>();
         return services;

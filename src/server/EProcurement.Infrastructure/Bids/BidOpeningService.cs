@@ -1,0 +1,223 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using EProcurement.Application.Auditing;
+using EProcurement.Application.Bids;
+using EProcurement.Application.Common;
+using EProcurement.Application.Rbac;
+using EProcurement.Application.Tenancy;
+using EProcurement.Application.Tenders;
+using EProcurement.Domain.Bids;
+using EProcurement.Domain.Membership;
+using EProcurement.Domain.Tenders;
+using EProcurement.Infrastructure.Data;
+using EProcurement.Infrastructure.Tenders;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace EProcurement.Infrastructure.Bids;
+
+internal sealed class BidOpeningService(
+    ApplicationDbContext db, ITenantContext tenant, IRequestContext request, IUnitOfWork unitOfWork,
+    IPermissionEvaluator permissions, IAuditService audit, BidDocumentEncryption encryption, TimeProvider clock) : IBidOpeningService
+{
+    public async Task<IReadOnlyList<TenderCommitteeMemberResponse>> ListCommitteeAsync(
+        Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        RequireActor(entityId);
+        await GetTenderAsync(entityId, tenderId, cancellationToken);
+        return await (from assignment in Committee(entityId, tenderId)
+                      join membership in db.EntityMemberships on assignment.EntityMembershipId equals membership.Id
+                      join user in db.Users on membership.UserId equals user.Id
+                      where membership.Status == MembershipStatus.Active && !user.IsDisabled
+                      orderby user.Email
+                      select new TenderCommitteeMemberResponse(membership.Id, user.Email!)).ToListAsync(cancellationToken);
+    }
+
+    public async Task<TenderCommitteeMemberResponse> AssignAsync(
+        Guid entityId, Guid tenderId, string email, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        await LockTenderAsync(entityId, tenderId, cancellationToken);
+        var normalizedEmail = email.Trim().ToUpperInvariant();
+        var member = await (from membership in db.EntityMemberships
+                            join user in db.Users on membership.UserId equals user.Id
+                            where membership.GovernmentEntityId == entityId && membership.Status == MembershipStatus.Active
+                                && user.NormalizedEmail == normalizedEmail && !user.IsDisabled
+                            select new TenderCommitteeMemberResponse(membership.Id, user.Email!))
+            .SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+
+        if (!await Committee(entityId, tenderId).AnyAsync(item => item.EntityMembershipId == member.MembershipId, cancellationToken))
+        {
+            db.TenderCommitteeMembers.Add(new TenderCommitteeMember
+            {
+                GovernmentEntityId = entityId, TenderId = tenderId, EntityMembershipId = member.MembershipId,
+            });
+            StageAudit(AuditActions.Entity.CommitteeMemberAssigned, nameof(Tender), tenderId, actor, entityId,
+                new { membershipId = member.MembershipId });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        return member;
+    }
+
+    public async Task RemoveAsync(Guid entityId, Guid tenderId, Guid membershipId, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        await LockTenderAsync(entityId, tenderId, cancellationToken);
+        var member = await Committee(entityId, tenderId)
+            .SingleOrDefaultAsync(item => item.EntityMembershipId == membershipId, cancellationToken) ?? throw NotFound();
+        db.TenderCommitteeMembers.Remove(member);
+        StageAudit(AuditActions.Entity.CommitteeMemberRemoved, nameof(Tender), tenderId, actor, entityId, new { membershipId });
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<TechnicalOpeningResponse> GetOpeningAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        if (!await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityBidsOpen, cancellationToken)
+            && !await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityTendersManageCommittee, cancellationToken))
+        {
+            await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+        }
+
+        await GetTenderAsync(entityId, tenderId, cancellationToken);
+        return new TechnicalOpeningResponse(await OpenedAtAsync(entityId, tenderId, cancellationToken));
+    }
+
+    public async Task<TechnicalOpeningResponse> OpenTechnicalAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        var tender = await LockTenderAsync(entityId, tenderId, cancellationToken);
+        var now = clock.GetUtcNow();
+        if (tender.Status != TenderStatus.Published || now < tender.SubmissionDeadlineUtc)
+        {
+            throw BeforeDeadline();
+        }
+
+        if (await OpenedAtAsync(entityId, tenderId, cancellationToken) is { } openedAt)
+        {
+            return new TechnicalOpeningResponse(openedAt);
+        }
+
+        now = new DateTimeOffset(now.UtcTicks - now.UtcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+        db.TechnicalOpenings.Add(new TechnicalOpening
+        {
+            GovernmentEntityId = entityId, TenderId = tenderId, OpenedByUserId = actor, OpenedAtUtc = now,
+        });
+        StageAudit(AuditActions.Entity.TechnicalOpeningReleased, nameof(Tender), tenderId, actor, entityId, new { envelope = "Technical" });
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+               { SqlState: PostgresErrorCodes.InsufficientPrivilege })
+        {
+            throw BeforeDeadline();
+        }
+
+        return new TechnicalOpeningResponse(now);
+    }
+
+    public async Task<TenderPage<TechnicalBidResponse>> ListTechnicalAsync(
+        Guid entityId, Guid tenderId, int page, CancellationToken cancellationToken)
+    {
+        await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
+        var rows = await db.Bids.Where(bid => bid.GovernmentEntityId == entityId && bid.TenderId == tenderId)
+            .OrderBy(bid => bid.SubmittedAtUtc).ThenBy(bid => bid.Id)
+            .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1)
+            .Select(bid => new TechnicalBidResponse(bid.Id, bid.SubmittedAtUtc,
+                db.BidDocuments.Any(document => document.TenderId == tenderId
+                    && document.SupplierId == bid.SupplierId && document.Envelope == BidEnvelope.Technical)))
+            .ToListAsync(cancellationToken);
+        return TenderPagination.ToPage(rows);
+    }
+
+    public async Task<BidDocumentDownload> DownloadTechnicalAsync(
+        Guid entityId, Guid tenderId, Guid bidId, CancellationToken cancellationToken)
+    {
+        var actor = await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
+        var document = await (from bid in db.Bids
+                              join file in db.BidDocuments on new { bid.GovernmentEntityId, bid.TenderId, bid.SupplierId }
+                                  equals new { file.GovernmentEntityId, file.TenderId, file.SupplierId }
+                              where bid.GovernmentEntityId == entityId && bid.TenderId == tenderId && bid.Id == bidId
+                                  && file.Envelope == BidEnvelope.Technical
+                              select file).AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+        byte[] content;
+        try
+        {
+            content = encryption.Decrypt(document);
+        }
+        catch (CryptographicException)
+        {
+            throw new AppException(503, ErrorCodes.BidDocumentStorageUnavailable, "Bid document storage is unavailable.");
+        }
+
+        StageAudit(AuditActions.Entity.TechnicalDocumentDownloaded, nameof(BidDocument), document.Id, actor, entityId,
+            new { tenderId, bidId, documentId = document.Id, envelope = "Technical", outcome = "allowed" });
+        await db.SaveChangesAsync(cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
+        return new BidDocumentDownload("technical.pdf", content);
+    }
+
+    private async Task<Guid> EnableTechnicalAccessAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        var actor = RequireActor(entityId);
+        await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+        if (await OpenedAtAsync(entityId, tenderId, cancellationToken) is null)
+        {
+            throw new AppException(409, ErrorCodes.TechnicalEnvelopeSealed, "The technical envelope stays sealed until it is formally opened.");
+        }
+
+        // The database policies independently require this actor's active assignment and a formal release.
+        await db.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT set_config('app.current_bid_reviewer', {actor.ToString("D")}, true)", cancellationToken);
+        return actor;
+    }
+
+    private async Task RequireCommitteeAsync(Guid entityId, Guid tenderId, Guid actor, CancellationToken cancellationToken)
+    {
+        var active = await (from assignment in Committee(entityId, tenderId)
+                            join membership in db.EntityMemberships on assignment.EntityMembershipId equals membership.Id
+                            where membership.UserId == actor && membership.Status == MembershipStatus.Active
+                            select assignment).AnyAsync(cancellationToken);
+        if (!active) throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
+    }
+
+    private Task<bool> HasEntityPermissionAsync(Guid actor, Guid entityId, string permission, CancellationToken cancellationToken) =>
+        permissions.HasPermissionAsync(actor, permission, entityId, null, null, null, cancellationToken);
+
+    private IQueryable<TenderCommitteeMember> Committee(Guid entityId, Guid tenderId) =>
+        db.TenderCommitteeMembers.Where(member => member.GovernmentEntityId == entityId && member.TenderId == tenderId);
+
+    private Task<DateTimeOffset?> OpenedAtAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken) =>
+        db.TechnicalOpenings.Where(opening => opening.GovernmentEntityId == entityId && opening.TenderId == tenderId)
+            .Select(opening => (DateTimeOffset?)opening.OpenedAtUtc).SingleOrDefaultAsync(cancellationToken);
+
+    private async Task GetTenderAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        if (!await db.Tenders.AnyAsync(tender => tender.GovernmentEntityId == entityId && tender.Id == tenderId, cancellationToken))
+            throw NotFound();
+    }
+
+    private async Task<Tender> LockTenderAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken) =>
+        await db.Tenders.FromSql($"""
+            SELECT * FROM "Tenders" WHERE "GovernmentEntityId" = {entityId} AND "Id" = {tenderId} FOR UPDATE
+            """).AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+
+    private Guid RequireActor(Guid entityId)
+    {
+        unitOfWork.EnsureEntityTransaction();
+        return tenant.GovernmentEntityId == entityId && request.UserId is { } actor
+            ? actor
+            : throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
+    }
+
+    private void StageAudit(string action, string resource, Guid resourceId, Guid actor, Guid entityId, object metadata) =>
+        audit.Stage(new AuditEntry(action, resource, resourceId.ToString("D"), actor, entityId,
+            JsonSerializer.Serialize(metadata), request.IpAddress, request.CorrelationId));
+
+    private static AppException NotFound() => new(404, ErrorCodes.NotFound, "Resource was not found.");
+
+    private static AppException BeforeDeadline() =>
+        new(409, ErrorCodes.OpeningBeforeDeadline, "The tender must be published and its submission deadline must have passed before technical opening.");
+}

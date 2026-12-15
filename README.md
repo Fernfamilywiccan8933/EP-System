@@ -6,7 +6,8 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 
 - **Phase 1 complete.** Sign-in, session rotation, context switching, role-based permissions, membership administration, platform audit, and Arabic and English navigation are available.
 - **Phase 2 underway.** Staff can draft, edit, and publish tenders in Arabic and English. Eligible suppliers can browse published tenders and read their details in either language. PostgreSQL row-level security enforces tenant and supplier access to tender content.
-- **Bilingual bid submission and sealed envelopes.** Eligible suppliers can open a published tender, save technical and financial PDFs, submit a final bid, and retrieve their files and receipt in English or Arabic. The separate opening workflow follows in the delivery plan.
+- **Bilingual bid submission and sealed envelopes.** Eligible suppliers can open a published tender, save technical and financial PDFs, submit a final bid, and retrieve their files and receipt in English or Arabic.
+- **Technical opening API.** An opening officer can release the technical envelopes after the deadline. Assigned committee members can then download technical PDFs from final bids. Financial envelopes remain sealed. Committee and opening screens follow on Day 8.
 
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
@@ -167,9 +168,25 @@ Apply the database migrations before using `/api/supplier/organizations/{supplie
 Use `/documents/technical` or `/documents/financial` under the bid route.
 
 - `PUT` accepts raw PDF bytes with `Content-Type: application/pdf`, up to 5 MiB per envelope. The active eligible supplier can replace a draft file until final submission or closing, whichever comes first.
-- `GET` requires `supplier.bids.view_own` and returns that supplier's file as a private, non-cacheable attachment. Opening and committee access are scheduled separately.
+- `GET` requires `supplier.bids.view_own` and returns that supplier's file as a private, non-cacheable attachment. Committee members use the separate technical opening API.
 - `GET /documents` under the bid route returns the active supplier's saved envelope metadata and final receipt, if one exists. Reloading the tender page restores this state without downloading the PDFs.
 - Before using the file API, set `BidDocuments__EncryptionKey` to a persistent, secret Base64-encoded 32-byte key in the API environment. Use the same key after restarts. See [ADR-003](docs/adr/ADR-003-bid-document-encryption.md) for storage and setup.
+
+### Committee assignments and technical opening
+
+These routes start at `/api/entities/{governmentEntityId}/tenders/{tenderId}` and require the matching active government context.
+
+| Method and route | Behavior |
+| --- | --- |
+| `GET /committee` | The committee manager lists active assigned members. |
+| `POST /committee` | The committee manager assigns an active member of the issuing entity by email. Send `{ "email": "reviewer@example.test" }`. |
+| `DELETE /committee/{membershipId}` | The committee manager removes the assignment. |
+| `GET /opening/technical` | An opening officer, committee manager, or assigned member reads the technical release timestamp. Null means sealed. |
+| `POST /opening/technical` | An officer with opening permission releases the technical envelopes for a published tender at or after its deadline. Retries return the original release timestamp. |
+| `GET /opening/technical/bids?page=1` | Assigned active committee members list final bid references and technical file availability after release. |
+| `GET /opening/technical/bids/{bidId}/document` | Assigned active committee members download a final bid's technical PDF after release. |
+
+The audit log records assignments, removals, the release, and authorized technical downloads. An opening officer also needs a committee assignment to read released files. The Day 7 API does not release financial envelopes.
 
 ## Frontend
 

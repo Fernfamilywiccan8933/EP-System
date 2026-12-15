@@ -20,6 +20,6 @@ The upload and download endpoints require a valid key. Use HTTPS for deployments
 
 The supplier API accepts one PDF per envelope as a bounded request body. It checks the PDF signature. Structural validation and malware scanning are deferred. Downloads are attachments and go through the authenticated API.
 
-The owner can read its draft and submitted files. Final submission requires both envelope files and makes them immutable. Government users and committees have no file route before the opening workflow. Older final receipts created before Day 5 retain their original status and may have no files.
+The owner can read its draft and submitted files. Final submission requires both envelope files and makes them immutable. Assigned committee members can download submitted technical PDFs after the officer formally releases the technical envelopes. Financial PDFs remain sealed from the committee. Older final receipts created before Day 5 retain their original status and may have no files.
 
 Successful uploads and authorized downloads write audit events with actor, entity, tender, document, envelope, outcome, IP, and correlation ID. Download events include the bid ID when one exists and commit before the API sends file bytes. Requests rejected by authentication or authorization produce no file-access audit entry.

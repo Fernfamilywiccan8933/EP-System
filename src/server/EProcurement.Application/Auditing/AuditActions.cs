@@ -25,6 +25,10 @@ public static class AuditActions
         public const string UserRevoked = "entity.user.revoked";
         public const string TenderCreated = "entity.tender.created";
         public const string TenderUpdated = "entity.tender.updated";
+        public const string CommitteeMemberAssigned = "entity.committee.member_assigned";
+        public const string CommitteeMemberRemoved = "entity.committee.member_removed";
+        public const string TechnicalOpeningReleased = "entity.bid.technical_opened";
+        public const string TechnicalDocumentDownloaded = "entity.bid.technical_document_downloaded";
         public const string TenderPublished = "entity.tender.published";
     }
 
@@ -67,6 +71,10 @@ public static class AuditActions
         Entity.TenderCreated,
         Entity.TenderUpdated,
         Entity.TenderPublished,
+        Entity.CommitteeMemberAssigned,
+        Entity.CommitteeMemberRemoved,
+        Entity.TechnicalOpeningReleased,
+        Entity.TechnicalDocumentDownloaded,
     ];
 
     public static IReadOnlyList<string> PlatformMutations { get; } =

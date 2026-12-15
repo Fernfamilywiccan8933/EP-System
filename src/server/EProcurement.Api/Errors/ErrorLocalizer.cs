@@ -25,6 +25,8 @@ public static class ErrorLocalizer
             ErrorCodes.BidDocumentInvalid => arabic ? "ارفع مستنداً بصيغة PDF." : "Upload a PDF document.",
             ErrorCodes.BidDocumentTooLarge => arabic ? "يجب ألا يتجاوز حجم المستند 5 ميبي بايت." : "Bid documents must be 5 MiB or smaller.",
             ErrorCodes.BidDocumentStorageUnavailable => arabic ? "خدمة تخزين مستندات العروض غير متاحة." : "Bid document storage is unavailable.",
+            ErrorCodes.OpeningBeforeDeadline => arabic ? "يجب أن تكون المناقصة منشورة وأن ينتهي موعد التقديم قبل فتح المغلف الفني." : "The tender must be published and its submission deadline must have passed before technical opening.",
+            ErrorCodes.TechnicalEnvelopeSealed => arabic ? "المغلف الفني مختوم حتى فتحه رسمياً." : "The technical envelope stays sealed until it is formally opened.",
             ErrorCodes.BidDeadlinePassed => arabic ? "انتهى الموعد النهائي لتقديم العروض." : "The bid submission deadline has passed.",
             ErrorCodes.BidAlreadySubmitted => arabic ? "سبق لجهة المورد تقديم عرض نهائي لهذه المناقصة." : "Your organization already submitted a final bid for this tender.",
             ErrorCodes.BidSubmissionUnavailable => arabic ? "لم يعد تقديم عرض لهذه المناقصة متاحاً." : "Bid submission is no longer available for this tender.",
