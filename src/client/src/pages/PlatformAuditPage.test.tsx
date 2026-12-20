@@ -12,11 +12,11 @@ afterEach(() => {
 })
 
 const copy = {
-  en: { navigation: 'Audit log pages', previous: 'Previous', next: 'Next' },
-  ar: { navigation: 'صفحات سجل التدقيق', previous: 'السابق', next: 'التالي' },
+  en: { navigation: 'Audit log pages', previous: 'Previous', next: 'Next', invitation: 'User invitation', details: 'View details' },
+  ar: { navigation: 'صفحات سجل التدقيق', previous: 'السابق', next: 'التالي', invitation: 'دعوة مستخدم', details: 'عرض التفاصيل' },
 }
 
-it.each(['en', 'ar'] as const)('reaches audit entry 51 by keyboard in %s', async (locale) => {
+it.each(['en', 'ar'] as const)('keeps record IDs in details and reaches audit page two by keyboard in %s', async (locale) => {
   await changeAppLocale(locale)
   const user = userEvent.setup()
   const pages: number[] = []
@@ -28,6 +28,10 @@ it.each(['en', 'ar'] as const)('reaches audit entry 51 by keyboard in %s', async
     const start = (page - 1) * pageSize
     const items = Array.from({ length: Math.min(pageSize, 51 - start) }, (_, index) => {
       const ordinal = start + index + 1
+      if (ordinal === 49) {
+        return { id: String(ordinal), occurredAtUtc: '2026-12-10T12:00:00Z', action: 'platform.account.invited',
+          resourceType: 'AccountInvitation', resourceId: '882b4624-e365-47ab-99cb-2f0d29f94d0e' }
+      }
       return { id: String(ordinal), occurredAtUtc: '2026-12-10T12:00:00Z', action: 'platform.entity.created',
         resourceType: 'GovernmentEntity', resourceId: `audit-entry-${ordinal}`,
         resource: { subject: { nameEn: `Ministry ${ordinal}`, nameAr: `الوزارة ${ordinal}` } } }
@@ -49,9 +53,15 @@ it.each(['en', 'ar'] as const)('reaches audit entry 51 by keyboard in %s', async
   expect(screen.queryByText(name(51))).not.toBeInTheDocument()
   const row = within(entity.closest('tr')!)
   expect(row.getByText('audit-entry-50')).not.toBeVisible()
-  await user.click(row.getByText(locale === 'ar' ? 'عرض التفاصيل' : 'View details'))
+  await user.click(row.getByText(labels.details))
   expect(row.getByText('audit-entry-50')).toBeVisible()
   expect(row.getByText('platform.entity.created')).toBeVisible()
+  const invitation = within(screen.getByText(labels.invitation, { exact: true, selector: 'span' }).closest('tr')!)
+  const fullInvitationId = invitation.getByText('882b4624-e365-47ab-99cb-2f0d29f94d0e', { exact: true })
+  expect(invitation.queryByText('882b4624…', { exact: true })).not.toBeInTheDocument()
+  expect(fullInvitationId).not.toBeVisible()
+  await user.click(invitation.getByText(labels.details))
+  expect(fullInvitationId).toBeVisible()
   expect(navigation.getByRole('status')).toHaveTextContent(first)
   expect(previous).toHaveAttribute('aria-disabled', 'true')
   previous.focus()

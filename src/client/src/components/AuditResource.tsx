@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
 import type { AuditResourceName, PlatformAuditLogResponse } from '../api/types'
-import { shortReference } from './shortReference'
 
 export function AuditResource({ row }: { row: PlatformAuditLogResponse }) {
   const { t, i18n } = useTranslation()
@@ -12,7 +11,7 @@ export function AuditResource({ row }: { row: PlatformAuditLogResponse }) {
   if (!row.resource) {
     const type = row.resourceType === 'Entity' ? 'GovernmentEntity' : row.resourceType
     const label = t(`platform.audit.types.${type}`, { defaultValue: t('platform.audit.unknownResource') })
-    return <span>{label}{row.resourceId && <> · <bdi dir="ltr">{shortReference(row.resourceId)}</bdi></>}</span>
+    return <span>{label}</span>
   }
 
   const { subject, target, scope } = row.resource
