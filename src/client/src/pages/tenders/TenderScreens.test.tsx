@@ -220,7 +220,10 @@ it('browses eligible supplier tenders and switches published content between Eng
     return new Response(null, { status: 404 })
   })
 
-  await user.click(await screen.findByRole('link', { name: 'School equipment' }))
+  const tenderLink = await screen.findByRole('link', { name: 'School equipment' })
+  expect(tenderLink).toHaveAttribute('href', `/supplier/tenders/${tenderId}`)
+  expect(screen.queryByText(tenderId.slice(0, 12))).not.toBeInTheDocument()
+  await user.click(tenderLink)
   expect(await screen.findByText('Supply tables')).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Create tender' })).not.toBeInTheDocument()
   await user.click(screen.getByRole('button', { name: 'Arabic' }))

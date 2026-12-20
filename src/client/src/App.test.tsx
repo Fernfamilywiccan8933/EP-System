@@ -119,22 +119,32 @@ describe('Sign-in destination', () => {
   const entityId = '41d6d88b-3785-49f7-a790-3f653f33a855'
   const bookmark = '/supplier/tenders?page=2&availability=Open#catalog'
 
-  function setupSession(initial: 'supplier' | 'pending' | 'denied') {
-    let signedIn = false
+  function setupSession(initial: 'supplier' | 'pending' | 'denied', alreadySignedIn = false) {
+    let signedIn = alreadySignedIn
+    let email = 'buyer@example.test'
     let context: 'supplier' | 'entity' | 'pending' | 'denied' = initial
     const requests: URLSearchParams[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => {
+    vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const { pathname, searchParams } = new URL(input.toString(), 'http://localhost')
+      if (pathname === '/api/auth/logout') {
+        signedIn = false
+        return new Response(null, { status: 204 })
+      }
+      if (pathname === '/api/auth/login') {
+        signedIn = true
+        email = JSON.parse(String(init?.body)).email
+        if (email === 'admin@example.test') context = 'denied'
+        if (email === 'new-member@example.test') context = 'pending'
+      }
       const session = {
         activeGovernmentEntityId: context === 'entity' ? entityId : null,
         supplierOrganizationId: context === 'supplier' ? supplierId : null,
       }
-      if (pathname === '/api/auth/login') signedIn = true
       if (pathname === '/api/auth/context/supplier') context = 'supplier'
       if (pathname === '/api/auth/refresh' || pathname === '/api/auth/login' || pathname === '/api/auth/context/supplier') {
         return signedIn ? Response.json({ accessToken: 'token', csrfToken: 'csrf' }) : new Response(null, { status: 401 })
       }
-      if (pathname === '/api/auth/me') return Response.json({ ...session, id: 'user', email: 'buyer@example.test' })
+      if (pathname === '/api/auth/me') return Response.json({ ...session, id: email, email })
       if (pathname === '/api/me/capabilities') {
         return Response.json({ ...session, permissions: context === 'supplier' ? [Permissions.supplierTendersViewPublished] : [] })
       }
@@ -153,6 +163,24 @@ describe('Sign-in destination', () => {
     }))
     return requests
   }
+
+  it.each(['admin@example.test', 'new-member@example.test'])('opens Home after signing out and signing in as %s', async (email) => {
+    await changeAppLocale('en')
+    setupSession('supplier', true)
+    window.history.replaceState({}, '', bookmark)
+    renderApp()
+    const user = userEvent.setup()
+    expect(await screen.findByRole('heading', { name: 'Published tenders' })).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Sign out' }))
+
+    await user.type(await screen.findByLabelText('Email'), email)
+    expect(location.pathname + location.search + location.hash).toBe('/login')
+    await user.type(screen.getByLabelText('Password'), 'test-password')
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('heading', { name: 'Operations overview' })).toBeVisible()
+    expect(location.pathname + location.search + location.hash).toBe('/')
+  })
 
   it.each(['supplier', 'pending'] as const)('recovers the entire bookmarked URL after sign-in from %s', async (scenario) => {
     await changeAppLocale('en')

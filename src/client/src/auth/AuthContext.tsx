@@ -26,7 +26,7 @@ import type {
   SupplierMembershipSummary,
 } from '../api/types'
 
-export type AuthStatus = 'loading' | 'anonymous' | 'authenticated'
+export type AuthStatus = 'loading' | 'anonymous' | 'authenticated' | 'signedOut'
 
 type AuthContextValue = {
   status: AuthStatus
@@ -74,13 +74,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
-  const clearSession = useCallback(() => {
+  const clearSession = useCallback((nextStatus: 'anonymous' | 'signedOut' = 'anonymous') => {
     setUser(null)
     setCapabilities(null)
     setEntityMemberships([])
     setSupplierMemberships([])
     setAccessToken(null)
-    setStatus('anonymous')
+    setStatus(nextStatus)
   }, [])
 
   const reloadSession = useCallback(async () => {
@@ -140,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(async () => {
     await logoutRequest()
-    clearSession()
+    clearSession('signedOut')
   }, [clearSession])
 
   const switchEntity = useCallback(

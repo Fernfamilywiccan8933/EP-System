@@ -11,6 +11,10 @@ export function RequireAuth() {
     return <LoadingPanel />
   }
 
+  if (status === 'signedOut') {
+    return <Navigate to="/login" replace />
+  }
+
   if (status === 'anonymous') {
     return <Navigate to={destinationLink('/login', location)} replace />
   }

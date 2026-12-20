@@ -24,7 +24,7 @@ export function LoginPage() {
 
   if (status === 'authenticated') {
     const destination = returnDestination(location.search)
-    if (needsContextSelection && (!destination || !isOrganizationPicker(destination.pathname))) {
+    if (needsContextSelection && destination && destination.pathname !== '/' && !isOrganizationPicker(destination.pathname)) {
       return <Navigate to={destinationLink('/context', destination)} replace />
     }
     return <Navigate to={destination ?? '/'} replace />

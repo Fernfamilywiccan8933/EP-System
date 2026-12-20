@@ -1,13 +1,11 @@
 import { LogOut } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 
 export function UserMenu() {
   const { t } = useTranslation()
   const { user, logout } = useAuth()
-  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
 
   if (!user) {
@@ -18,7 +16,6 @@ export function UserMenu() {
     setBusy(true)
     try {
       await logout()
-      navigate('/login', { replace: true })
     } finally {
       setBusy(false)
     }
