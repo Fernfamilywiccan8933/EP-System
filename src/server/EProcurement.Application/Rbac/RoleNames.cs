@@ -8,6 +8,7 @@ public static class RoleNames
     public const string TenderCreator = "TenderCreator";
     public const string BidOpeningOfficer = "BidOpeningOfficer";
     public const string FinancialReviewer = "FinancialReviewer";
+    public const string ScoringOfficer = "ScoringOfficer";
     public const string AwardApprover = "AwardApprover";
     public const string CommitteeMember = "CommitteeMember";
     public const string CommitteeChair = "CommitteeChair";
@@ -23,6 +24,7 @@ public static class RoleNames
         TenderCreator,
         BidOpeningOfficer,
         FinancialReviewer,
+        ScoringOfficer,
         AwardApprover,
         CommitteeMember,
         CommitteeChair,

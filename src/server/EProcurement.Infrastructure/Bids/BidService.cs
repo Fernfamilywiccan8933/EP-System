@@ -10,17 +10,17 @@ using Npgsql;
 
 namespace EProcurement.Infrastructure.Bids;
 
-public sealed class BidService(
-    ApplicationDbContext db, ITenantContext tenant, IRequestContext request, IUnitOfWork unitOfWork, TimeProvider clock)
+internal sealed class BidService(
+    ApplicationDbContext db, ITenantContext tenant, IRequestContext request, IUnitOfWork unitOfWork, BidDocumentEncryption encryption, TimeProvider clock)
     : IBidService
 {
-    public async Task<BidReceipt> SubmitAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken)
+    public async Task<BidReceipt> SubmitAsync(Guid supplierId, Guid tenderId, SubmitBidRequest? submission, CancellationToken cancellationToken)
     {
         var userId = RequireSupplier(supplierId);
         await BidWriteLock.AcquireAsync(db, supplierId, tenderId, cancellationToken);
         var tender = await PublishedTenderService.EligibleTenders(db, supplierId, clock.GetUtcNow())
             .Where(item => item.Tender.Id == tenderId)
-            .Select(item => new { item.Tender.GovernmentEntityId, item.Tender.SubmissionDeadlineUtc })
+            .Select(item => new { item.Tender.GovernmentEntityId, item.Tender.SubmissionDeadlineUtc, item.Tender.RequirementsJson })
             .SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
 
         var now = clock.GetUtcNow();
@@ -41,6 +41,11 @@ public sealed class BidService(
             throw new AppException(409, ErrorCodes.BidDocumentsRequired, "Upload both technical and financial documents before submitting.");
         }
 
+        var requirements = TenderService.ReadRequirements(tender.RequirementsJson);
+        var quote = requirements is null ? null : BidPricing.Calculate(requirements, submission?.UnitPrices);
+        if (requirements is null && submission?.UnitPrices is { Count: > 0 })
+            throw new AppException(400, ErrorCodes.FinancialEvaluationInvalid, "This tender does not accept itemized pricing.");
+
         var bid = new Bid
         {
             Id = Guid.NewGuid(),
@@ -51,6 +56,7 @@ public sealed class BidService(
             SubmittedAtUtc = new DateTimeOffset(now.UtcTicks - now.UtcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero),
         };
         db.Bids.Add(bid);
+        if (quote is not null) db.BidPriceQuotes.Add(encryption.EncryptQuote(bid, quote));
         try
         {
             await db.SaveChangesAsync(cancellationToken);
@@ -67,15 +73,18 @@ public sealed class BidService(
         }
 
         await unitOfWork.CommitAsync(cancellationToken);
-        return new BidReceipt(bid.Id, tenderId, supplierId, bid.SubmittedAtUtc);
+        return new BidReceipt(bid.Id, tenderId, supplierId, bid.SubmittedAtUtc, quote);
     }
 
     public async Task<BidReceipt> GetOwnAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken)
     {
         RequireSupplier(supplierId);
-        return await db.Bids.AsNoTracking().Where(bid => bid.SupplierId == supplierId && bid.TenderId == tenderId)
+        var receipt = await db.Bids.AsNoTracking().Where(bid => bid.SupplierId == supplierId && bid.TenderId == tenderId)
             .Select(bid => new BidReceipt(bid.Id, bid.TenderId, bid.SupplierId, bid.SubmittedAtUtc))
             .SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+        var stored = await db.BidPriceQuotes.AsNoTracking().SingleOrDefaultAsync(quote =>
+            quote.TenderId == tenderId && quote.BidId == receipt.Id, cancellationToken);
+        return receipt with { Quote = stored is null ? null : encryption.DecryptQuote(stored) };
     }
 
     private Guid RequireSupplier(Guid supplierId)

@@ -1,10 +1,12 @@
+import { OfficialScoringPanel } from './OfficialScoringPanel'
+import { RequirementsSummary } from './TenderRequirements'
 import { SupplierBidPanel } from './SupplierBidPanel'
 import { lazy, Suspense, useCallback, useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/httpClient'
 import { Permissions } from '../../api/permissions'
-import { getEntityTender, getSupplierTender, publishTender, type EntityTender, type TenderLanguage } from '../../api/tenderApi'
+import { downloadRequirements, getEntityTender, getSupplierTender, publishTender, type EntityTender, type TenderLanguage } from '../../api/tenderApi'
 import { useApiRequest } from '../../api/useApiRequest'
 import { useAuth } from '../../auth/AuthContext'
 import { ForbiddenPanel } from '../../components/ForbiddenPanel'
@@ -58,6 +60,7 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
   const { hasPermission } = useAuth()
   const [tender, setTender] = useState(initial)
   const [published, setPublished] = useState(false)
+  const [scored, setScored] = useState(false)
   const locale = languageFor(i18n.language)
   const title = translated(tender.translations, locale)
   const isDraft = tender.status === 'Draft'
@@ -68,7 +71,8 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
     ar: translationReady(tender.translations.find((translation) => translation.language === 'ar')),
     deadline: Date.parse(tender.submissionDeadlineUtc) > now,
   }
-  const canReviewPublication = canPublish && ready.en && ready.ar
+  const missingItems = tender.requiresItemizedQuote && !tender.requirements
+  const canReviewPublication = canPublish && ready.en && ready.ar && !missingItems
   const editPath = `/entity/tenders/${tender.id}/edit`
 
   function addTranslation(language: TenderLanguage) {
@@ -110,14 +114,20 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
           ))}
         </div>
       </div>
+      <RequirementsSummary requirements={tender.requirements} download={tender.hasRequirementsPdf
+        ? () => downloadRequirements('entity', entityId, tender.id) : undefined} />
+      {missingItems && isDraft && <p className="tender-hint">{t('pricing.itemsBeforePublication')}</p>}
       {!isDraft && (
         <Suspense fallback={<LoadingPanel />}>
-          <TenderEvaluationPanel entityId={entityId} tenderId={tender.id} deadline={tender.submissionDeadlineUtc} now={now} />
+          <TenderEvaluationPanel key={String(scored)} entityId={entityId} tenderId={tender.id}
+            deadline={tender.submissionDeadlineUtc} now={now} requirements={tender.requirements} />
         </Suspense>
       )}
+      {!isDraft && hasPermission(Permissions.entityScoringRunOfficial)
+        && <OfficialScoringPanel entityId={entityId} tenderId={tender.id} onRun={() => setScored(true)} />}
       {canReviewPublication ? <PublishForm entityId={entityId} tender={tender} now={now}
         onPublished={(result) => { setTender(result); setPublished(true) }} />
-        : canPublish ? <p className="tender-hint">{t(tender.canEdit ? 'tenders.bothToPublish' : 'tenders.askDraftEditor')}</p> : null}
+        : canPublish && (!ready.en || !ready.ar) ? <p className="tender-hint">{t(tender.canEdit ? 'tenders.bothToPublish' : 'tenders.askDraftEditor')}</p> : null}
     </section>
   )
 }
@@ -237,8 +247,10 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
           </article>
         ) : null}
       </div>
+      <RequirementsSummary requirements={tender.requirements} download={tender.hasRequirementsPdf
+        ? () => downloadRequirements('supplier', supplierId, tender.id) : undefined} />
       {hasPermission(Permissions.supplierBidsViewOwn) && <SupplierBidPanel supplierId={supplierId} tenderId={tenderId}
-        deadline={tender.submissionDeadlineUtc} now={now} canSubmit={hasPermission(Permissions.supplierBidsSubmit)} />}
+        deadline={tender.submissionDeadlineUtc} now={now} requirements={tender.requirements} canSubmit={hasPermission(Permissions.supplierBidsSubmit)} />}
     </section>
   )
 }

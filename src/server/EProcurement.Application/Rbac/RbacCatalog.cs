@@ -76,6 +76,10 @@ public static class RbacCatalog
         [
             PermissionNames.EntityEvaluationSubmit,
         ]),
+        Role(RoleNames.ScoringOfficer, RoleAssignmentKind.EntityMembershipRole,
+        [
+            PermissionNames.EntityScoringRunOfficial,
+        ]),
         Role(RoleNames.AwardApprover,
             RoleAssignmentKind.EntityMembershipRole | RoleAssignmentKind.TenderRoleAssignment,
         [

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EProcurement.Application.Auditing;
 using EProcurement.Application.Common;
 using EProcurement.Application.Rbac;
@@ -34,11 +35,11 @@ public sealed class TenderService(
             .Where(permission => permission.Name == PermissionNames.TenderViewInternal && permission.Scope == PermissionScope.Tender)
             .Select(permission => permission.TenderId);
 
-        var manageOpening = await CanManageOpeningAsync(actorId, governmentEntityId, cancellationToken);
+        var canViewPublished = await CanViewPublishedAsync(actorId, governmentEntityId, cancellationToken);
         var committeeTenders = CommitteeTenders(actorId, governmentEntityId);
         var query = db.Tenders.AsNoTracking().Where(tender => tender.GovernmentEntityId == governmentEntityId
             && (canPublish || assigned.Contains(tender.Id)
-                || (tender.Status == TenderStatus.Published && (manageOpening || committeeTenders.Contains(tender.Id)))));
+                || (tender.Status == TenderStatus.Published && (canViewPublished || committeeTenders.Contains(tender.Id)))));
         if (status is { } selectedStatus)
         {
             query = query.Where(tender => tender.Status == selectedStatus);
@@ -61,10 +62,10 @@ public sealed class TenderService(
             && !await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersPublish,
                 governmentEntityId, null, null, null, cancellationToken))
         {
-            var manageOpening = await CanManageOpeningAsync(actorId, governmentEntityId, cancellationToken);
+            var canViewPublished = await CanViewPublishedAsync(actorId, governmentEntityId, cancellationToken);
             var committee = CommitteeTenders(actorId, governmentEntityId);
             if (!await db.Tenders.AnyAsync(item => item.Id == tenderId && item.GovernmentEntityId == governmentEntityId
-                    && item.Status == TenderStatus.Published && (manageOpening || committee.Contains(item.Id)), cancellationToken))
+                    && item.Status == TenderStatus.Published && (canViewPublished || committee.Contains(item.Id)), cancellationToken))
                 throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
         }
 
@@ -101,6 +102,7 @@ public sealed class TenderService(
 
         var tender = new Tender(governmentEntityId, now, deadline);
         ApplyTranslations(tender, draft.Translations);
+        ApplyRequirements(tender, draft);
         db.Tenders.Add(tender);
         db.TenderRoleAssignments.Add(new TenderRoleAssignment
         {
@@ -118,7 +120,8 @@ public sealed class TenderService(
     {
         var actorId = RequireActor(governmentEntityId);
         await AuthService.EnsureValidAsync(validator, draft, cancellationToken);
-        if (draft.SubmissionDeadlineUtc is null && draft.Translations is not { Count: > 0 })
+        if (draft.SubmissionDeadlineUtc is null && draft.Translations is not { Count: > 0 }
+            && draft.Requirements is null && draft.RequirementsPdf is null && !draft.RemoveRequirementsPdf && !draft.RequireItemizedQuote)
         {
             throw InvalidField(nameof(draft.Translations), "Provide a translation or a new submission deadline.");
         }
@@ -132,6 +135,7 @@ public sealed class TenderService(
         }
 
         ApplyTranslations(tender, draft.Translations);
+        ApplyRequirements(tender, draft);
         await SaveAsync(tender, actorId, AuditActions.Entity.TenderUpdated, cancellationToken);
         return Map(tender, canEdit: true);
     }
@@ -155,6 +159,9 @@ public sealed class TenderService(
             throw new AppException(409, ErrorCodes.TenderTranslationsRequired, "Add Arabic and English translations before publishing.");
         }
 
+        if (tender.RequiresItemizedQuote && tender.RequirementsJson is null)
+            throw TenderRequirements.Invalid("Add tender items and a currency before publishing.");
+
         if (deadline != tender.SubmissionDeadlineUtc)
         {
             tender.SetSubmissionDeadline(deadline);
@@ -165,6 +172,28 @@ public sealed class TenderService(
         return Map(tender, canEdit: false);
     }
 
+    public async Task<byte[]> GetRequirementsPdfAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        await GetAsync(entityId, tenderId, cancellationToken);
+        return await db.Tenders.Where(tender => tender.GovernmentEntityId == entityId && tender.Id == tenderId)
+            .Select(tender => tender.RequirementsPdf).SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+    }
+
+    private static void ApplyRequirements(Tender tender, TenderDraftRequest draft)
+    {
+        var pdf = draft.RequirementsPdf;
+        if (pdf is not null && (pdf.Length > TenderRequirements.MaximumPdfBytes || !pdf.AsSpan().StartsWith("%PDF-"u8)
+                || draft.RemoveRequirementsPdf))
+            throw TenderRequirements.Invalid("Upload a PDF no larger than 5 MiB or remove the current PDF.");
+
+        var requirements = draft.Requirements?.Validate();
+        tender.SetRequirements(draft.RequireItemizedQuote, requirements is null ? null : JsonSerializer.Serialize(requirements),
+            pdf, draft.RemoveRequirementsPdf);
+    }
+
+    internal static TenderRequirements? ReadRequirements(string? json) =>
+        json is null ? null : JsonSerializer.Deserialize<TenderRequirements>(json);
+
     private IQueryable<Guid> CommitteeTenders(Guid actorId, Guid entityId) =>
         from member in db.TenderCommitteeMembers
         join membership in db.EntityMemberships on member.EntityMembershipId equals membership.Id
@@ -172,9 +201,10 @@ public sealed class TenderService(
             && membership.Status == MembershipStatus.Active
         select member.TenderId;
 
-    private async Task<bool> CanManageOpeningAsync(Guid actorId, Guid entityId, CancellationToken cancellationToken) =>
+    private async Task<bool> CanViewPublishedAsync(Guid actorId, Guid entityId, CancellationToken cancellationToken) =>
         await permissions.HasPermissionAsync(actorId, PermissionNames.EntityBidsOpen, entityId, null, null, null, cancellationToken)
-        || await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersManageCommittee, entityId, null, null, null, cancellationToken);
+        || await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersManageCommittee, entityId, null, null, null, cancellationToken)
+        || await permissions.HasPermissionAsync(actorId, PermissionNames.EntityScoringRunOfficial, entityId, null, null, null, cancellationToken);
 
     private Guid RequireActor(Guid governmentEntityId)
     {
@@ -219,7 +249,8 @@ public sealed class TenderService(
     private static TenderResponse Map(Tender tender, bool canEdit) => new(
         tender.Id, tender.GovernmentEntityId, tender.Status.ToString(), tender.CreatedAtUtc, tender.SubmissionDeadlineUtc,
         tender.PublishedAtUtc, tender.Translations.OrderBy(item => item.Language, StringComparer.Ordinal)
-            .Select(item => new TenderTranslationInput(item.Language, item.Title, item.Description)).ToArray(), canEdit);
+            .Select(item => new TenderTranslationInput(item.Language, item.Title, item.Description)).ToArray(), canEdit,
+        ReadRequirements(tender.RequirementsJson), tender.RequirementsPdf is not null, tender.RequiresItemizedQuote);
 
     private static AppException NotFound() => new(404, ErrorCodes.NotFound, "Resource was not found.");
 

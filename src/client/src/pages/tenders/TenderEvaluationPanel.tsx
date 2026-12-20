@@ -5,10 +5,12 @@ import { ApiError } from '../../api/httpClient'
 import { useApiRequest } from '../../api/useApiRequest'
 import { LoadingPanel } from '../../components/LoadingPanel'
 import { Pagination } from '../../components/Pagination'
+import type { TenderRequirements } from '../../api/tenderApi'
+import { QuoteSummary } from './TenderRequirements'
 import { TenderDate } from './TenderElements'
 
-export function TenderEvaluationPanel({ entityId, tenderId, deadline, now }: {
-  entityId: string; tenderId: string; deadline: string; now: number
+export function TenderEvaluationPanel({ entityId, tenderId, deadline, now, requirements }: {
+  entityId: string; tenderId: string; deadline: string; now: number; requirements?: TenderRequirements | null
 }) {
   const { t } = useTranslation()
   const api = useMemo(() => evaluationApi(entityId, tenderId), [entityId, tenderId])
@@ -28,6 +30,7 @@ export function TenderEvaluationPanel({ entityId, tenderId, deadline, now }: {
   if (state.status === 'loading') return <LoadingPanel />
   if (state.status === 'failed') return <RequestError retry={retry} />
   const opening = state.data
+  const openingCurrency = opening.tenderCurrency ?? currency
 
   return <section className="tender-panel bid-panel" aria-labelledby={id}>
     <h2 id={id}>{t('evaluation.heading')}</h2>
@@ -53,11 +56,11 @@ export function TenderEvaluationPanel({ entityId, tenderId, deadline, now }: {
         {opening.canOpen && opening.technicalOpenedAtUtc && !opening.financialOpenedAtUtc && (
           <form className="bid-panel" onSubmit={event => { event.preventDefault(); askToOpen('financial') }}>
             <p>{t('evaluation.financialHint')}</p>
-            <div className="form-field">
+            {opening.tenderCurrency ? <p>{t('evaluation.currency')} <bdi>{openingCurrency}</bdi></p> : <div className="form-field">
               <label htmlFor={`${id}-currency`}>{t('evaluation.currency')}</label>
               <input id={`${id}-currency`} className="form-field__input" type="text" dir="ltr" placeholder="USD"
                 required pattern="[A-Za-z]{3}" maxLength={3} value={currency} onChange={event => setCurrency(event.target.value.toUpperCase())} />
-            </div>
+            </div>}
             <button className="btn btn--primary" disabled={action.busy}>{t('evaluation.openFinancial')}</button>
           </form>
         )}
@@ -65,14 +68,14 @@ export function TenderEvaluationPanel({ entityId, tenderId, deadline, now }: {
     </div>
     <dialog ref={confirmRelease} className="draft-leave-dialog" aria-labelledby={`${id}-confirm`}>
       <h3 id={`${id}-confirm`}>{t(release === 'technical' ? 'evaluation.openTechnical' : 'evaluation.openFinancial')}</h3>
-      <p>{t(release === 'technical' ? 'evaluation.confirmTechnical' : 'evaluation.confirmFinancial', { currency })}</p>
+      <p>{t(release === 'technical' ? 'evaluation.confirmTechnical' : 'evaluation.confirmFinancial', { currency: openingCurrency })}</p>
       <div className="bid-panel__actions">
         <button autoFocus type="button" className="btn btn--secondary" onClick={() => confirmRelease.current?.close()}>{t('tenders.cancel')}</button>
         <button type="button" className="btn btn--primary" disabled={action.busy} onClick={() => {
           confirmRelease.current?.close()
           void action.run(async () => {
             if (release === 'technical') await api.openTechnical()
-            else await api.openFinancial(currency)
+            else await api.openFinancial(openingCurrency)
             retry()
           })
         }}>{t('evaluation.confirmRelease')}</button>
@@ -80,7 +83,7 @@ export function TenderEvaluationPanel({ entityId, tenderId, deadline, now }: {
     </dialog>
     <Feedback {...action} />
     {opening.canReview && opening.technicalOpenedAtUtc && <TechnicalPanel api={api} locked={Boolean(opening.financialOpenedAtUtc)} />}
-    {opening.canReview && opening.financialOpenedAtUtc && opening.currency && <FinancialPanel api={api} currency={opening.currency} />}
+    {opening.canReview && opening.financialOpenedAtUtc && opening.currency && <FinancialPanel api={api} currency={opening.currency} requirements={requirements} locked={Boolean(opening.financialReviewsLocked)} />}
   </section>
 }
 
@@ -151,7 +154,9 @@ function TechnicalPanel({ api, locked }: { api: EvaluationApi; locked: boolean }
   </section>
 }
 
-function FinancialPanel({ api, currency }: { api: EvaluationApi; currency: string }) {
+function FinancialPanel({ api, currency, requirements, locked }: {
+  api: EvaluationApi; currency: string; requirements?: TenderRequirements | null; locked: boolean
+}) {
   const { t } = useTranslation()
   const [page, setPage] = useState(1)
   const load = useCallback((signal: AbortSignal) => api.financialBids(page, signal), [api, page])
@@ -159,12 +164,12 @@ function FinancialPanel({ api, currency }: { api: EvaluationApi; currency: strin
   const label = t('evaluation.financialReviews')
   return <section className="panel bid-panel">
     <h3>{label}</h3>
-    <p>{t('evaluation.financialReviewHint', { currency })}</p>
+    <p>{t(locked ? 'pricing.financialLocked' : requirements ? 'pricing.reviewQuote' : 'evaluation.financialReviewHint', { currency })}</p>
     {state.status === 'loading' && <LoadingPanel />}
     {state.status === 'failed' && <RequestError retry={retry} />}
     {state.status === 'loaded' && <>
       {state.data.items.length === 0 && <p>{t('evaluation.noBids')}</p>}
-      {state.data.items.map(bid => <FinancialRow key={bid.id} api={api} bid={bid} save={async evaluation => {
+      {state.data.items.map(bid => <FinancialRow key={bid.id} api={api} bid={bid} requirements={requirements} locked={locked} save={async evaluation => {
         const result = await api.saveFinancial(bid.id, evaluation)
         updateData(data => ({ ...data, items: data.items.map(row => row.id === bid.id ? { ...row, evaluation: result } : row) }))
       }} />)}
@@ -217,26 +222,29 @@ function TechnicalRow({ api, bid, locked, save }: {
   </article>
 }
 
-function FinancialRow({ api, bid, save }: {
-  api: EvaluationApi; bid: FinancialBid; save: (value: NonNullable<FinancialBid['evaluation']>) => Promise<void>
+function FinancialRow({ api, bid, save, locked, requirements }: {
+  api: EvaluationApi; bid: FinancialBid; locked: boolean; requirements?: TenderRequirements | null
+  save: (value: { price?: number; notes: string }) => Promise<void>
 }) {
   const { t } = useTranslation()
   const id = useId()
   const action = useEvaluationAction()
   return <article className="panel bid-panel">
     <BidSummary api={api} bid={bid} envelope="financial" available={bid.hasFinancialDocument} />
-    {bid.hasFinancialDocument && <form className="bid-panel" onSubmit={event => {
+    {bid.quote && <QuoteSummary quote={bid.quote} requirements={requirements} />}
+    {locked && bid.evaluation?.notes && <p>{bid.evaluation.notes}</p>}
+    {bid.hasFinancialDocument && !locked && <form className="bid-panel" onSubmit={event => {
       event.preventDefault()
       const fields = new FormData(event.currentTarget)
-      void action.run(() => save({ price: Number(fields.get('price')), notes: String(fields.get('notes')) }))
+      void action.run(() => save({ price: bid.quote ? undefined : Number(fields.get('price')), notes: String(fields.get('notes')) }))
     }}>
-      <div className="form-field">
+      {!bid.quote && <div className="form-field">
         <label htmlFor={`${id}-price`}>{t('evaluation.price')}</label>
         <input id={`${id}-price`} name="price" type="number" min="0.01" step="0.01" required
           className="form-field__input" defaultValue={bid.evaluation?.price ?? ''} />
-      </div>
+      </div>}
       <Notes id={`${id}-notes`} value={bid.evaluation?.notes} />
-      <button className="btn btn--primary" disabled={action.busy}>{t('evaluation.save')}</button>
+      <button className="btn btn--primary" disabled={action.busy}>{t(bid.quote ? 'pricing.confirmQuote' : 'evaluation.save')}</button>
     </form>}
     <Feedback {...action} />
   </article>

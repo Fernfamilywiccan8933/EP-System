@@ -25,6 +25,15 @@ public sealed class PublishedTendersController(IPublishedTenderService tenders) 
         Guid supplierOrganizationId, CancellationToken cancellationToken) =>
         Ok(await tenders.ListIssuersAsync(supplierOrganizationId, cancellationToken));
 
+    [HttpGet("{tenderId:guid}/requirements-pdf")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> DownloadRequirements(Guid supplierOrganizationId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        var pdf = await tenders.GetRequirementsPdfAsync(supplierOrganizationId, tenderId, cancellationToken);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(pdf, "application/pdf", "requirements.pdf");
+    }
+
     [HttpGet("{tenderId:guid}")]
     public async Task<ActionResult<PublishedTenderResponse>> Get(Guid supplierOrganizationId, Guid tenderId, CancellationToken cancellationToken) =>
         Ok(await tenders.GetAsync(supplierOrganizationId, tenderId, cancellationToken));

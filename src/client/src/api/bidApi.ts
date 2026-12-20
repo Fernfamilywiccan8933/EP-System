@@ -4,7 +4,8 @@ export const bidEnvelopes = ['technical', 'financial'] as const
 export type BidEnvelope = typeof bidEnvelopes[number]
 export const maxEnvelopeBytes = 5 * 1024 * 1024
 
-export type BidReceipt = { id: string; tenderId: string; supplierId: string; submittedAtUtc: string }
+export type BidQuote = { currency: string; lines: { unitPrice: number; lineTotal: number }[]; total: number }
+export type BidReceipt = { id: string; tenderId: string; supplierId: string; submittedAtUtc: string; quote?: BidQuote | null }
 export type BidDocument = { id: string; envelope: 'Technical' | 'Financial'; uploadedAtUtc: string }
 type BidWorkspace = { receipt: BidReceipt | null; documents: BidDocument[] }
 
@@ -24,8 +25,10 @@ export function uploadBidDocument(supplierId: string, tenderId: string, envelope
   })
 }
 
-export function submitFinalBid(supplierId: string, tenderId: string, signal: AbortSignal) {
-  return apiFetch<BidReceipt>(bidPath(supplierId, tenderId), { method: 'POST', signal })
+export function submitFinalBid(supplierId: string, tenderId: string, signal: AbortSignal, unitPrices?: number[]) {
+  return apiFetch<BidReceipt>(bidPath(supplierId, tenderId), {
+    method: 'POST', signal, body: unitPrices ? JSON.stringify({ unitPrices }) : undefined,
+  })
 }
 
 export function downloadBidDocument(supplierId: string, tenderId: string, envelope: BidEnvelope, signal: AbortSignal) {

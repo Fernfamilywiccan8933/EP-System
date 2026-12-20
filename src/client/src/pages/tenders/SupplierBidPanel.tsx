@@ -8,6 +8,10 @@ import { ApiError } from '../../api/httpClient'
 import { useApiRequest } from '../../api/useApiRequest'
 import { useActiveOrganization } from '../../auth/organizations'
 import { LoadingPanel } from '../../components/LoadingPanel'
+import type { TenderRequirements } from '../../api/tenderApi'
+import { QuoteSummary } from './TenderRequirements'
+import { normalizeDecimalInput, previewQuote } from './tenderPricing'
+import { languageFor } from './tenderPresentation'
 import { TenderDate } from './TenderElements'
 
 type EnvelopeFiles = Partial<Record<BidEnvelope, File>>
@@ -20,8 +24,8 @@ function fileError(file?: File) {
   if (!file.size || (!file.name.toLowerCase().endsWith('.pdf') && file.type !== 'application/pdf')) return 'invalidPdf'
 }
 
-export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmit }: {
-  supplierId: string; tenderId: string; deadline: string; now: number; canSubmit: boolean
+export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmit, requirements }: {
+  supplierId: string; tenderId: string; deadline: string; now: number; canSubmit: boolean; requirements?: TenderRequirements | null
 }) {
   const { t, i18n } = useTranslation()
   const activeOrganization = useActiveOrganization(i18n.language)
@@ -33,6 +37,9 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
   const focusReceipt = useRef(false)
   const activeRequest = useRef<AbortController | null>(null)
   const [operation, setOperation] = useState<Operation>()
+  const [unitPrices, setUnitPrices] = useState<string[]>([])
+  const quote = requirements ? previewQuote(requirements, unitPrices) : undefined
+  const arabic = languageFor(i18n.language) === 'ar'
   const [files, setFiles] = useState<EnvelopeFiles>({})
   const [error, setError] = useState<Feedback>()
   const [notice, setNotice] = useState<Feedback>()
@@ -42,7 +49,7 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
   const receipt = workspace?.receipt
   const open = Date.parse(deadline) > now
   const editable = canSubmit && open && !receipt
-  const ready = editable && bidEnvelopes.every(envelope =>
+  const ready = editable && (!requirements || Boolean(quote)) && bidEnvelopes.every(envelope =>
     workspace?.documents.some(document => envelopeOf(document) === envelope) && !files[envelope])
 
   useEffect(() => () => activeRequest.current?.abort(), [])
@@ -68,7 +75,7 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
         const key = problem?.status === 403 ? 'forbidden'
           : problem?.status === 503 ? 'storageUnavailable'
           : problem?.status === 413 ? 'tooLarge'
-          : problem?.status === 400 || problem?.status === 415 ? 'invalidPdf'
+          : next.kind === 'upload' && (problem?.status === 400 || problem?.status === 415) ? 'invalidPdf'
           : `${next.kind}Failed`
         setError({ key, envelope: next.envelope })
         if (next.kind === 'submit') retry()
@@ -112,7 +119,7 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
     confirmation.current?.close()
     if (!ready) return
     void run({ kind: 'submit' }, async (signal) => {
-      const result = await submitFinalBid(supplierId, tenderId, signal)
+      const result = await submitFinalBid(supplierId, tenderId, signal, quote?.lines.map(line => line.unitPrice))
       if (signal.aborted) return
       focusReceipt.current = true
       updateData(previous => ({ ...previous, receipt: result }))
@@ -152,6 +159,7 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
           <div><dt>{t('bids.organization')}</dt><dd><bdi>{organization}</bdi></dd></div>
           <div><dt>{t('bids.submittedAt')}</dt><dd><TenderDate value={receipt.submittedAtUtc} exact /></dd></div>
         </dl>
+        {receipt.quote && <QuoteSummary quote={receipt.quote} requirements={requirements} />}
         <p>{t('bids.locked')}</p>
       </section> : <p>{t(!open ? 'bids.closed' : canSubmit ? 'bids.instructions' : 'bids.readOnly')}</p>}
 
@@ -186,6 +194,24 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
           </fieldset>
         })}
       </div>
+      {editable && requirements && <fieldset className="tender-fieldset" disabled={Boolean(operation)}>
+        <legend>{t('pricing.quote')}</legend>
+        <p>{t('pricing.quoteHint', { currency: requirements.currency })}</p>
+        <div className="form-grid">
+          {requirements.items.map((item, index) => <label key={index} className="form-field">
+            <span>{t('pricing.unitPrice')} · <bdi>{arabic ? item.nameAr : item.nameEn}</bdi></span>
+            <input className="form-field__input" inputMode="decimal" dir="ltr" value={unitPrices[index] ?? ''}
+              onChange={event => {
+                const value = normalizeDecimalInput(event.currentTarget.value)
+                setUnitPrices(previous => requirements.items.map((_, position) =>
+                  position === index ? value : previous[position] ?? ''))
+              }} />
+          </label>)}
+        </div>
+        {quote && <QuoteSummary quote={quote} requirements={requirements} />}
+        {!quote && unitPrices.every(value => value.trim()) && unitPrices.length === requirements.items.length
+          && <p className="form-card__error">{t('pricing.invalidQuote')}</p>}
+      </fieldset>}
       {editable && <div className="bid-panel__actions">
         <button type="button" className="btn btn--primary" disabled={!ready || Boolean(operation)}
           onClick={() => confirmation.current?.showModal()}>{t('bids.submit')}</button>
@@ -198,6 +224,7 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
       aria-describedby={`${id}-confirmation-description`}>
       <h3 id={`${id}-confirmation`}>{t('bids.confirmTitle')}</h3>
       <p id={`${id}-confirmation-description`}>{t('bids.confirmText', { organization })}</p>
+      {quote && <QuoteSummary quote={quote} requirements={requirements} />}
       <div className="bid-panel__actions">
         <button autoFocus type="button" className="btn btn--secondary"
           onClick={() => confirmation.current?.close()}>{t('tenders.cancel')}</button>

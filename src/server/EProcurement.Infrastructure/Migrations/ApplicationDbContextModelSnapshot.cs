@@ -145,6 +145,26 @@ namespace EProcurement.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Bids.BidPriceQuote", b =>
+                {
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BidId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("EncryptedContent")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("GovernmentEntityId", "TenderId", "BidId");
+
+                    b.ToTable("BidPriceQuotes");
+                });
+
             modelBuilder.Entity("EProcurement.Domain.Bids.FinancialBidEvaluation", b =>
                 {
                     b.Property<Guid>("GovernmentEntityId")
@@ -208,6 +228,32 @@ namespace EProcurement.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_FinancialOpenings_Currency", "\"Currency\" ~ '^[A-Z]{3}$'");
                         });
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Bids.OfficialScoringRun", b =>
+                {
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("RunAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RunByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("GovernmentEntityId", "TenderId");
+
+                    b.ToTable("OfficialScoringRuns");
                 });
 
             modelBuilder.Entity("EProcurement.Domain.Bids.TechnicalBidEvaluation", b =>
@@ -778,6 +824,12 @@ namespace EProcurement.Infrastructure.Migrations
                         },
                         new
                         {
+                            Id = new Guid("ab0f7914-28a5-5d94-99e9-dff006d94db4"),
+                            AllowedAssignmentKinds = 2,
+                            Name = "ScoringOfficer"
+                        },
+                        new
+                        {
                             Id = new Guid("11e808ab-4341-57bc-86eb-feda7df7ff4e"),
                             AllowedAssignmentKinds = 10,
                             Name = "AwardApprover"
@@ -963,6 +1015,11 @@ namespace EProcurement.Infrastructure.Migrations
                         {
                             RoleDefinitionId = new Guid("a32eada2-376c-54b0-b03f-3e39a3c6e043"),
                             PermissionDefinitionId = new Guid("2c6a424b-cfec-5997-9341-6c050a0b6a71")
+                        },
+                        new
+                        {
+                            RoleDefinitionId = new Guid("ab0f7914-28a5-5d94-99e9-dff006d94db4"),
+                            PermissionDefinitionId = new Guid("25a0074a-7e2f-59ef-8152-87e5cb93c1e2")
                         },
                         new
                         {
@@ -1166,6 +1223,15 @@ namespace EProcurement.Infrastructure.Migrations
 
                     b.Property<DateTimeOffset?>("PublishedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RequirementsJson")
+                        .HasColumnType("text");
+
+                    b.Property<byte[]>("RequirementsPdf")
+                        .HasColumnType("bytea");
+
+                    b.Property<bool>("RequiresItemizedQuote")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -1546,6 +1612,16 @@ namespace EProcurement.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Bids.BidPriceQuote", b =>
+                {
+                    b.HasOne("EProcurement.Domain.Bids.Bid", null)
+                        .WithOne()
+                        .HasForeignKey("EProcurement.Domain.Bids.BidPriceQuote", "GovernmentEntityId", "TenderId", "BidId")
+                        .HasPrincipalKey("EProcurement.Domain.Bids.Bid", "GovernmentEntityId", "TenderId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EProcurement.Domain.Bids.FinancialBidEvaluation", b =>
                 {
                     b.HasOne("EProcurement.Infrastructure.Identity.ApplicationUser", null)
@@ -1572,6 +1648,15 @@ namespace EProcurement.Infrastructure.Migrations
                     b.HasOne("EProcurement.Domain.Bids.TechnicalOpening", null)
                         .WithMany()
                         .HasForeignKey("GovernmentEntityId", "TenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Bids.OfficialScoringRun", b =>
+                {
+                    b.HasOne("EProcurement.Domain.Bids.FinancialOpening", null)
+                        .WithOne()
+                        .HasForeignKey("EProcurement.Domain.Bids.OfficialScoringRun", "GovernmentEntityId", "TenderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

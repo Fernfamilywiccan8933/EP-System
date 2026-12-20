@@ -1,5 +1,12 @@
 import { apiFetch } from './httpClient'
 
+export type TenderItem = {
+  nameEn: string; nameAr: string; quantity: number; unitEn: string; unitAr: string
+  descriptionEn?: string | null; descriptionAr?: string | null
+}
+export type TenderRequirements = { currency: string; technicalWeight: number; items: TenderItem[] }
+type RequirementFields = { requirements?: TenderRequirements | null; hasRequirementsPdf?: boolean }
+
 export type TenderLanguage = 'ar' | 'en'
 export type TenderStatus = 'Draft' | 'Published'
 export type TenderTitle = { language: TenderLanguage; title: string }
@@ -20,17 +27,21 @@ type EntityNames = { entityNameEn: string; entityNameAr: string }
 
 export type EntityTenderListItem = TenderListFields & { status: TenderStatus }
 export type SupplierTenderListItem = TenderListFields & EntityNames
-export type EntityTender = Omit<EntityTenderListItem, 'titles'> & {
+export type EntityTender = Omit<EntityTenderListItem, 'titles'> & RequirementFields & {
   governmentEntityId: string
   publishedAtUtc: string | null
   translations: TenderTranslation[]
   canEdit: boolean
+  requiresItemizedQuote?: boolean
 }
-export type SupplierTender = Omit<SupplierTenderListItem, 'titles'> & {
+export type SupplierTender = Omit<SupplierTenderListItem, 'titles'> & RequirementFields & {
   publishedAtUtc: string
   translations: TenderTranslation[]
 }
-export type TenderDraftRequest = { submissionDeadlineUtc?: string; translations?: TenderTranslation[] }
+export type TenderDraftRequest = {
+  submissionDeadlineUtc?: string; translations?: TenderTranslation[]; requirements?: TenderRequirements
+  requireItemizedQuote?: boolean; requirementsPdf?: string; removeRequirementsPdf?: boolean
+}
 
 const entityPath = (entityId: string) => `/api/entities/${entityId}/tenders`
 const supplierPath = (supplierId: string) => `/api/supplier/organizations/${supplierId}/tenders`
@@ -59,6 +70,11 @@ export function getEntityTender(entityId: string, tenderId: string, signal: Abor
 
 export function getSupplierTender(supplierId: string, tenderId: string, signal: AbortSignal) {
   return apiFetch<SupplierTender>(`${supplierPath(supplierId)}/${tenderId}`, { signal })
+}
+
+export function downloadRequirements(kind: 'entity' | 'supplier', id: string, tenderId: string) {
+  const path = kind === 'entity' ? entityPath(id) : supplierPath(id)
+  return apiFetch<Blob>(`${path}/${tenderId}/requirements-pdf`, { responseType: 'blob' })
 }
 
 export function createTender(entityId: string, draft: TenderDraftRequest) {

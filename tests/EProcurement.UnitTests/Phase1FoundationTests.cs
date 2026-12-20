@@ -58,9 +58,11 @@ public sealed class Phase1FoundationTests
     public void ScoringPermission_IsNotBundledWithOperationalRoles()
     {
         Assert.Contains(RbacCatalog.Permissions, permission => permission.Name == PermissionNames.EntityScoringRunOfficial);
-        Assert.DoesNotContain(
-            RbacCatalog.Roles,
+        var scoring = Assert.Single(RbacCatalog.Roles,
             role => role.PermissionNames.Contains(PermissionNames.EntityScoringRunOfficial));
+        Assert.Equal(RoleNames.ScoringOfficer, scoring.Name);
+        Assert.Equal(RoleAssignmentKind.EntityMembershipRole, scoring.AllowedAssignmentKinds);
+        Assert.Single(scoring.PermissionNames);
     }
 
     [Fact]

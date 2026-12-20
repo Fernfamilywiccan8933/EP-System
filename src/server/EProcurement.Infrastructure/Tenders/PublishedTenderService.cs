@@ -58,14 +58,24 @@ public sealed class PublishedTenderService(
 
     public async Task<PublishedTenderResponse> GetAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken)
     {
-        return await EligibleTenders(supplierId).Where(item => item.Tender.Id == tenderId)
-            .Select(item => new PublishedTenderResponse(item.Tender.Id, item.Entity.NameEn, item.Entity.NameAr,
-                item.Tender.SubmissionDeadlineUtc, item.Tender.PublishedAtUtc!.Value,
-                item.Tender.Translations.OrderBy(translation => translation.Language)
-                    .Select(translation => new TenderTranslationInput(translation.Language, translation.Title, translation.Description)).ToArray()))
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new AppException(404, ErrorCodes.NotFound, "Resource was not found.");
+        var row = await EligibleTenders(supplierId).Where(item => item.Tender.Id == tenderId)
+            .Select(item => new
+            {
+                item.Tender.Id, item.Entity.NameEn, item.Entity.NameAr, item.Tender.SubmissionDeadlineUtc,
+                item.Tender.PublishedAtUtc, item.Tender.RequirementsJson, HasPdf = item.Tender.RequirementsPdf != null,
+                Translations = item.Tender.Translations.OrderBy(translation => translation.Language)
+                    .Select(translation => new TenderTranslationInput(translation.Language, translation.Title, translation.Description)).ToArray(),
+            })
+            .SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+        return new PublishedTenderResponse(row.Id, row.NameEn, row.NameAr, row.SubmissionDeadlineUtc, row.PublishedAtUtc!.Value,
+            row.Translations, TenderService.ReadRequirements(row.RequirementsJson), row.HasPdf);
     }
+
+    public async Task<byte[]> GetRequirementsPdfAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken) =>
+        await EligibleTenders(supplierId).Where(item => item.Tender.Id == tenderId).Select(item => item.Tender.RequirementsPdf)
+            .SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+
+    private static AppException NotFound() => new(404, ErrorCodes.NotFound, "Resource was not found.");
 
     private IQueryable<EligibleTender> EligibleTenders(Guid supplierId)
     {

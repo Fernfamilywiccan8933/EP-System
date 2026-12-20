@@ -22,6 +22,15 @@ public sealed class TendersController(ITenderService tenders) : ControllerBase
     public async Task<ActionResult<TenderResponse>> Get(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken) =>
         Ok(await tenders.GetAsync(governmentEntityId, tenderId, cancellationToken));
 
+    [HttpGet("{tenderId:guid}/requirements-pdf")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> DownloadRequirements(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken)
+    {
+        var pdf = await tenders.GetRequirementsPdfAsync(governmentEntityId, tenderId, cancellationToken);
+        Response.Headers.XContentTypeOptions = "nosniff";
+        return File(pdf, "application/pdf", "requirements.pdf");
+    }
+
     [HttpPost]
     [Authorize(Policy = PermissionNames.EntityTendersCreate)]
     public async Task<ActionResult<TenderResponse>> Create(

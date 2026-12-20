@@ -29,6 +29,18 @@ public sealed class Tender : ITenantEntity
     public DateTimeOffset SubmissionDeadlineUtc { get; private set; }
     public DateTimeOffset? PublishedAtUtc { get; private set; }
     public TenderStatus Status { get; private set; } = TenderStatus.Draft;
+    public string? RequirementsJson { get; private set; }
+    public bool RequiresItemizedQuote { get; private set; }
+    public byte[]? RequirementsPdf { get; private set; }
+
+    public void SetRequirements(bool requireItems, string? requirements, byte[]? pdf, bool removePdf)
+    {
+        EnsureDraft();
+        RequiresItemizedQuote |= requireItems || requirements is not null;
+        if (requirements is not null) RequirementsJson = requirements;
+        if (pdf is not null || removePdf) RequirementsPdf = pdf;
+    }
+
     public IReadOnlyCollection<TenderTranslation> Translations => _translations.AsReadOnly();
 
     public void SetSubmissionDeadline(DateTimeOffset deadline)

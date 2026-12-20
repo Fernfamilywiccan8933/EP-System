@@ -9,6 +9,8 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 - **Bilingual bid submission and sealed envelopes.** Eligible suppliers can open a published tender, save technical and financial PDFs, submit a final bid, and retrieve their files and receipt in English or Arabic.
 - **Bilingual opening and evaluation.** Committee managers assign reviewers on the published tender. Opening officers release technical envelopes after closing and financial envelopes after technical review. Assigned reviewers enter compliance, quality, and quoted prices.
 
+- **Day 9 itemized pricing and official scoring.** Tender publishers set the quantities, currency, and evaluation weights. Suppliers submit sealed unit prices and scoring officers record an audited ranking after financial review.
+
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
 ## Technology stack
@@ -194,7 +196,15 @@ Open a published tender under **Entity tenders** and look for **Opening and eval
 
 - The demo uses the same criteria on every tender. Reviewers mark technical compliance as pass or fail and enter a quality score from 0 to 100 for a passing bid. The committee keeps a single current review per bid and can revise it until financial opening. Each save is audited.
 - Financial opening requires a saved decision on every final bid and at least one pass. The opening officer enters one three-letter currency code for the tender. The release locks the technical reviews. Only technically passing bids can appear in the financial list or yield a financial PDF.
-- Assigned reviewers record the quoted price in the tender currency and can include notes. This preserves inputs for Day 9 scoring.
+- Assigned reviewers confirm the submitted itemized total and can add notes. For legacy tenders without items, they enter the quoted price manually.
+
+### Day 9 — Tender items, sealed pricing, and official scores
+
+- In **Create tender** or **Edit draft**, add item names and units in English and Arabic, quantities, specifications, and a currency. A supporting PDF up to 5 MiB is optional. Publication freezes the items, PDF, currency, and scoring weights. The web form requires items before publishing new tenders.
+- Suppliers upload the existing technical and financial envelopes and quote a tax- and delivery-inclusive unit price for every item. The API rounds each quantity × unit-price line to two decimal places, then sums the lines. Prices stay encrypted until released to the assigned reviewers for bids that passed technical evaluation. Suppliers can see their own quote on the receipt.
+- Before publication, choose technical/price weights of 40/60, 50/50, 60/40 (default), or 70/30. Technical compliance is pass/fail. After the committee confirms all passing bids’ totals, an entity member with the **Scoring officer** role can run official scoring.
+- The lowest eligible bid total earns 100 price points. Other passing bids receive `100 × lowest eligible total ÷ bid total`. The API adds the two weighted scores and rounds the total to four decimals. Equal totals share a rank. The audit log records the scoring run and the saved ranking locks financial review.
+- Tenders that were already published without items keep their existing financial review flow and use 60/40. The scoring run does not issue an award.
 
 Under the same tender route, use `GET /opening` for status and capabilities, `PUT /opening/technical/bids/{bidId}/evaluation` for technical review, and `POST /opening/financial` for release. Assigned reviewers then use `GET /opening/financial/bids`, `GET /opening/financial/bids/{bidId}/document`, and `PUT /opening/financial/bids/{bidId}/evaluation`.
 

@@ -7,6 +7,7 @@ export const Permissions = {
   platformAuditRead: 'platform.audit.read',
   entityUsersManage: 'entity.users.manage',
   entityTendersCreate: 'entity.tenders.create',
+  entityScoringRunOfficial: 'entity.scoring.run_official',
   entityTendersPublish: 'entity.tenders.publish',
   supplierUsersManage: 'supplier.users.manage',
   supplierTendersViewPublished: 'supplier.tenders.view_published',
@@ -31,5 +32,6 @@ export const ENTITY_MEMBERSHIP_ROLES = [
   'TenderCreator',
   'BidOpeningOfficer',
   'FinancialReviewer',
+  'ScoringOfficer',
   'AwardApprover',
 ] as const

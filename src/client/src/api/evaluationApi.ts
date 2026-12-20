@@ -1,4 +1,5 @@
 import { apiFetch } from './httpClient'
+import type { BidQuote } from './bidApi'
 import type { TenderPage } from './tenderApi'
 
 export type OpeningStatus = {
@@ -8,13 +9,15 @@ export type OpeningStatus = {
   canReview: boolean
   canOpen: boolean
   canManageCommittee: boolean
+  tenderCurrency?: string | null
+  financialReviewsLocked?: boolean
 }
 export type CommitteeMember = { membershipId: string; email: string }
 export type TechnicalEvaluation = { passed: boolean; qualityScore: number | null; notes: string }
 export type FinancialEvaluation = { price: number; notes: string }
 type SubmittedBid = { id: string; submittedAtUtc: string }
 export type TechnicalBid = SubmittedBid & { hasTechnicalDocument: boolean; evaluation: TechnicalEvaluation | null }
-export type FinancialBid = SubmittedBid & { hasFinancialDocument: boolean; evaluation: FinancialEvaluation | null }
+export type FinancialBid = SubmittedBid & { hasFinancialDocument: boolean; evaluation: FinancialEvaluation | null; quote?: BidQuote | null }
 
 export function evaluationApi(entityId: string, tenderId: string) {
   const tender = `/api/entities/${entityId}/tenders/${tenderId}`
@@ -34,7 +37,7 @@ export function evaluationApi(entityId: string, tenderId: string) {
       apiFetch<Blob>(`${opening}/${type}/bids/${id}/document`, { responseType: 'blob' }),
     saveTechnical: (id: string, evaluation: TechnicalEvaluation) =>
       apiFetch<TechnicalEvaluation>(`${opening}/technical/bids/${id}/evaluation`, { method: 'PUT', body: JSON.stringify(evaluation) }),
-    saveFinancial: (id: string, evaluation: FinancialEvaluation) =>
+    saveFinancial: (id: string, evaluation: { price?: number; notes: string }) =>
       apiFetch<FinancialEvaluation>(`${opening}/financial/bids/${id}/evaluation`, { method: 'PUT', body: JSON.stringify(evaluation) }),
   }
 }

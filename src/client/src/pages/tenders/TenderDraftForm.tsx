@@ -9,6 +9,9 @@ import { DeadlineField, TenderError, TenderFieldError, TenderReadiness } from '.
 import { direction, languageFor, localDateInput, validFutureDeadline } from './tenderPresentation'
 import { maxTenderTitleLength, tenderApiFieldErrors, tenderLanguages, translationReady, validateDraftText,
   type DraftText, type TranslationText } from './tenderValidation'
+import { RequirementsEditor } from './TenderRequirements'
+import { initialRequirements } from './tenderPricing'
+import { maxEnvelopeBytes } from '../../api/bidApi'
 import { useTenderClock } from './useTenderClock'
 import { useTenderFieldFeedback } from './useTenderFieldFeedback'
 
@@ -33,6 +36,12 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
   const originalDeadline = tender ? localDateInput(new Date(tender.submissionDeadlineUtc)) : ''
   const [text, setText] = useState(() => initialText(tender))
   const [deadline, setDeadline] = useState(originalDeadline)
+  const [requirements, setRequirements] = useState(() => initialRequirements(tender?.requirements))
+  const [pdf, setPdf] = useState<File>()
+  const [removePdf, setRemovePdf] = useState(false)
+  const [requirementsError, setRequirementsError] = useState(false)
+  const requirementsChanged = JSON.stringify(requirements) !== JSON.stringify(initialRequirements(tender?.requirements))
+  const procurementChanged = requirementsChanged || Boolean(pdf) || removePdf
   const [saving, setSaving] = useState(false)
   const [unchanged, setUnchanged] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -42,7 +51,7 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
   const returnSearch = returnQuery.toString()
   const back = { pathname: backPath, search: returnSearch }
 
-  const dirty = deadline !== originalDeadline || tenderLanguages.some((language) =>
+  const dirty = procurementChanged || deadline !== originalDeadline || tenderLanguages.some((language) =>
     textFields.some((field) => text[language][field] !== original[language][field]))
   const savedDraft = useRef(false)
   const blocker = useBlocker(useCallback(() => dirty && !savedDraft.current, [dirty]))
@@ -104,20 +113,44 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
     if (saving) return
     setUnchanged(false)
     setError(null)
+    setRequirementsError(false)
     const { errors: invalid, translations } = validateDraftText(text, original, Boolean(tender), languageFor(i18n.language))
     const deadlineChanged = !tender || deadline !== originalDeadline
     const submissionDeadlineUtc = deadlineChanged ? validFutureDeadline(deadline) : undefined
     if (deadlineChanged && !submissionDeadlineUtc) invalid.deadline = 'futureDeadline'
     showErrors(invalid)
     if (Object.keys(invalid).length) return
-    if (!deadlineChanged && translations.length === 0) {
+    const invalidRequirements = (requirementsChanged && (!/^[A-Z]{3}$/.test(requirements.currency)
+      || !requirements.items.length || requirements.items.some(item => !item.nameEn.trim() || !item.nameAr.trim()
+        || !item.unitEn.trim() || !item.unitAr.trim() || !/^\d+(\.\d{1,3})?$/.test(item.quantity)
+        || Number(item.quantity) <= 0 || Number(item.quantity) > 1_000_000_000)))
+      || Boolean(pdf && (pdf.size > maxEnvelopeBytes || !pdf.name.toLowerCase().endsWith('.pdf')))
+    if (invalidRequirements) {
+      setRequirementsError(true)
+      form.current?.querySelector<HTMLElement>('[data-pricing-editor] input')?.focus()
+      return
+    }
+    if (!deadlineChanged && translations.length === 0 && !procurementChanged) {
       setUnchanged(true)
       return
     }
 
     setSaving(true)
     try {
-      const draft = { submissionDeadlineUtc, translations: translations.length ? translations : undefined }
+      const requirementsPdf = pdf ? await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader()
+        reader.onerror = () => reject(reader.error)
+        reader.onload = () => resolve(String(reader.result).split(',', 2)[1])
+        reader.readAsDataURL(pdf)
+      }) : undefined
+      const draft = {
+        submissionDeadlineUtc, translations: translations.length ? translations : undefined,
+        requireItemizedQuote: !tender || undefined,
+        requirements: requirementsChanged ? { ...requirements,
+          items: requirements.items.map(item => ({ ...item, quantity: Number(item.quantity) })),
+        } : undefined,
+        requirementsPdf, removeRequirementsPdf: removePdf || undefined,
+      }
       const saved = tender ? await updateTender(entityId, tender.id, draft) : await createTender(entityId, draft)
       savedDraft.current = true
       navigate({ pathname: `/entity/tenders/${saved.id}`, search: returnSearch }, { replace: true })
@@ -162,6 +195,12 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
               })}
             </fieldset>
           ))}
+          <div data-pricing-editor>
+            <RequirementsEditor draft={requirements} onChange={value => { setRequirements(value); setRequirementsError(false) }}
+              file={pdf} onFile={value => { setPdf(value); setRemovePdf(false); setRequirementsError(false) }}
+              hasPdf={tender?.hasRequirementsPdf} removePdf={removePdf} onRemove={setRemovePdf}
+              disabled={saving} invalid={requirementsError} />
+          </div>
         </div>
         <div className="panel settings">
           <h2><CalendarDays size={17} />{t('command.settings')}</h2>

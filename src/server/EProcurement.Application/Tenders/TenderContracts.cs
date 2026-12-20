@@ -26,11 +26,13 @@ public sealed record PublishedTenderFilter(
 
 public sealed record PublishedTenderResponse(
     Guid Id, string EntityNameEn, string EntityNameAr, DateTimeOffset SubmissionDeadlineUtc,
-    DateTimeOffset PublishedAtUtc, IReadOnlyList<TenderTranslationInput> Translations);
+    DateTimeOffset PublishedAtUtc, IReadOnlyList<TenderTranslationInput> Translations,
+    TenderRequirements? Requirements = null, bool HasRequirementsPdf = false);
 
 public sealed record TenderDraftRequest(
     DateTimeOffset? SubmissionDeadlineUtc,
-    IReadOnlyList<TenderTranslationInput>? Translations);
+    IReadOnlyList<TenderTranslationInput>? Translations, TenderRequirements? Requirements = null,
+    bool RequireItemizedQuote = false, byte[]? RequirementsPdf = null, bool RemoveRequirementsPdf = false);
 
 public sealed record PublishTenderRequest(DateTimeOffset? SubmissionDeadlineUtc);
 
@@ -42,13 +44,14 @@ public sealed record TenderResponse(
     DateTimeOffset SubmissionDeadlineUtc,
     DateTimeOffset? PublishedAtUtc,
     IReadOnlyList<TenderTranslationInput> Translations,
-    bool CanEdit);
+    bool CanEdit, TenderRequirements? Requirements = null, bool HasRequirementsPdf = false, bool RequiresItemizedQuote = false);
 
 public interface ITenderService
 {
     Task<TenderPage<TenderListItem>> ListAsync(Guid governmentEntityId, int page, TenderStatus? status, CancellationToken cancellationToken);
 
     Task<TenderResponse> GetAsync(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken);
+    Task<byte[]> GetRequirementsPdfAsync(Guid governmentEntityId, Guid tenderId, CancellationToken cancellationToken);
 
     Task<TenderResponse> CreateAsync(Guid governmentEntityId, TenderDraftRequest draft, CancellationToken cancellationToken);
 
@@ -65,4 +68,5 @@ public interface IPublishedTenderService
     Task<IReadOnlyList<TenderIssuer>> ListIssuersAsync(Guid supplierId, CancellationToken cancellationToken);
 
     Task<PublishedTenderResponse> GetAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken);
+    Task<byte[]> GetRequirementsPdfAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken);
 }

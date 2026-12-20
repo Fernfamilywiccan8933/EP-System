@@ -75,6 +75,10 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
 
     public DbSet<TenderCommitteeMember> TenderCommitteeMembers => Set<TenderCommitteeMember>();
 
+    public DbSet<OfficialScoringRun> OfficialScoringRuns => Set<OfficialScoringRun>();
+
+    public DbSet<BidPriceQuote> BidPriceQuotes => Set<BidPriceQuote>();
+
     public DbSet<Bid> Bids => Set<Bid>();
 
     public DbSet<BidDocument> BidDocuments => Set<BidDocument>();
@@ -105,6 +109,14 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
         modelBuilder.ApplyConfiguration(new BackgroundJobConfiguration());
         modelBuilder.ApplyConfiguration(new TenderConfiguration());
         modelBuilder.ApplyConfiguration(new BidConfiguration());
+        modelBuilder.Entity<OfficialScoringRun>().HasKey(run => new { run.GovernmentEntityId, run.TenderId });
+        modelBuilder.Entity<OfficialScoringRun>().HasOne<FinancialOpening>().WithOne()
+            .HasForeignKey<OfficialScoringRun>(run => new { run.GovernmentEntityId, run.TenderId }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<BidPriceQuote>().HasKey(quote => new { quote.GovernmentEntityId, quote.TenderId, quote.BidId });
+        modelBuilder.Entity<BidPriceQuote>().HasOne<Bid>().WithOne()
+            .HasForeignKey<BidPriceQuote>(quote => new { quote.GovernmentEntityId, quote.TenderId, quote.BidId })
+            .HasPrincipalKey<Bid>(bid => new { bid.GovernmentEntityId, bid.TenderId, bid.Id })
+            .OnDelete(DeleteBehavior.Restrict);
         modelBuilder.ApplyConfiguration(new TechnicalOpeningConfiguration());
         modelBuilder.ApplyConfiguration(new FinancialOpeningConfiguration());
         modelBuilder.ApplyConfiguration(new TechnicalBidEvaluationConfiguration());

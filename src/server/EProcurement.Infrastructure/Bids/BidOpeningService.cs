@@ -179,7 +179,17 @@ internal sealed class BidOpeningService(
         await GetTenderAsync(entityId, tenderId, cancellationToken);
         var technical = await OpenedAtAsync(entityId, tenderId, cancellationToken);
         var financial = await FinancialOpeningFor(entityId, tenderId).SingleOrDefaultAsync(cancellationToken);
-        return new EvaluationWorkspaceResponse(technical, financial?.OpenedAtUtc, financial?.Currency, canReview, canOpen, canManage);
+        var requirements = await db.Tenders.Where(item => item.GovernmentEntityId == entityId && item.Id == tenderId)
+            .Select(item => item.RequirementsJson).SingleAsync(cancellationToken);
+        var locked = false;
+        if (financial is not null && canReview)
+        {
+            await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
+            locked = await db.OfficialScoringRuns.AnyAsync(run => run.GovernmentEntityId == entityId && run.TenderId == tenderId, cancellationToken);
+        }
+
+        return new EvaluationWorkspaceResponse(technical, financial?.OpenedAtUtc, financial?.Currency, canReview, canOpen, canManage,
+            TenderService.ReadRequirements(requirements)?.Currency, locked);
     }
 
     public async Task<TechnicalEvaluationResponse> SaveTechnicalAsync(
@@ -221,12 +231,12 @@ internal sealed class BidOpeningService(
     }
 
     public async Task<EvaluationWorkspaceResponse> OpenFinancialAsync(
-        Guid entityId, Guid tenderId, string currency, CancellationToken cancellationToken)
+        Guid entityId, Guid tenderId, string? currency, CancellationToken cancellationToken)
     {
         var actor = RequireActor(entityId);
         if (!await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityBidsOpen, cancellationToken))
             throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
-        await LockTenderAsync(entityId, tenderId, cancellationToken);
+        var tender = await LockTenderAsync(entityId, tenderId, cancellationToken);
         if (await FinancialOpeningFor(entityId, tenderId).AnyAsync(cancellationToken))
             return await GetWorkspaceAsync(entityId, tenderId, cancellationToken);
         if (await OpenedAtAsync(entityId, tenderId, cancellationToken) is not { } technicalOpenedAt)
@@ -242,10 +252,16 @@ internal sealed class BidOpeningService(
 
         var now = clock.GetUtcNow();
         now = new DateTimeOffset(now.UtcTicks - now.UtcTicks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
+        var tenderCurrency = TenderService.ReadRequirements(tender.RequirementsJson)?.Currency;
+        currency = currency?.ToUpperInvariant();
+        if ((tenderCurrency is null && !TenderRequirements.ValidCurrency(currency))
+            || (tenderCurrency is not null && currency is not null && currency != tenderCurrency))
+            throw new AppException(400, ErrorCodes.FinancialEvaluationInvalid, "Use the tender currency for financial opening.");
+
         var opening = new FinancialOpening
         {
             GovernmentEntityId = entityId, TenderId = tenderId, OpenedByUserId = actor,
-            OpenedAtUtc = now < technicalOpenedAt ? technicalOpenedAt : now, Currency = currency.ToUpperInvariant(),
+            OpenedAtUtc = now < technicalOpenedAt ? technicalOpenedAt : now, Currency = (tenderCurrency ?? currency)!,
         };
         db.FinancialOpenings.Add(opening);
         StageAudit(AuditActions.Entity.FinancialOpeningReleased, nameof(Tender), tenderId, actor, entityId, new { opening.Currency });
@@ -265,7 +281,12 @@ internal sealed class BidOpeningService(
                               db.FinancialBidEvaluations.Where(item => item.GovernmentEntityId == entityId && item.TenderId == tenderId
                                   && item.BidId == bid.Id).Select(item => new FinancialEvaluationResponse(item.Price, item.Notes)).SingleOrDefault()))
             .Skip(TenderPagination.Offset(page)).Take(TenderPagination.PageSize + 1).ToListAsync(cancellationToken);
-        return TenderPagination.ToPage(rows);
+        var pageResult = TenderPagination.ToPage(rows);
+        var ids = pageResult.Items.Select(row => row.Id).ToArray();
+        var quotes = await db.BidPriceQuotes.AsNoTracking()
+            .Where(quote => quote.GovernmentEntityId == entityId && quote.TenderId == tenderId && ids.Contains(quote.BidId))
+            .ToDictionaryAsync(quote => quote.BidId, encryption.DecryptQuote, cancellationToken);
+        return pageResult with { Items = pageResult.Items.Select(row => row with { Quote = quotes.GetValueOrDefault(row.Id) }).ToArray() };
     }
 
     public async Task<FinancialEvaluationResponse> SaveFinancialAsync(
@@ -273,12 +294,22 @@ internal sealed class BidOpeningService(
     {
         var actor = RequireActor(entityId);
         await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
-        await LockTenderAsync(entityId, tenderId, cancellationToken);
+        var tender = await LockTenderAsync(entityId, tenderId, cancellationToken);
         await EnableFinancialAccessAsync(entityId, tenderId, cancellationToken);
-        if (evaluation.Price is not { } price || price <= 0 || price > 9999999999999999.99m || decimal.Round(price, 2) != price)
-            throw new AppException(400, ErrorCodes.FinancialEvaluationInvalid, "Enter a positive price with up to two decimal places.");
+        if (await db.OfficialScoringRuns.AnyAsync(item => item.GovernmentEntityId == entityId && item.TenderId == tenderId, cancellationToken))
+            throw new AppException(409, "official_scoring_locked", "Financial reviews are locked after official scoring.");
 
         var bid = await PassedBids(entityId, tenderId).SingleOrDefaultAsync(bid => bid.Id == bidId, cancellationToken) ?? throw NotFound();
+        var encrypted = await db.BidPriceQuotes.AsNoTracking().SingleOrDefaultAsync(quote =>
+            quote.GovernmentEntityId == entityId && quote.TenderId == tenderId && quote.BidId == bidId, cancellationToken);
+        var quote = encrypted is null ? null : encryption.DecryptQuote(encrypted);
+        if (tender.RequiresItemizedQuote && (quote is null || (evaluation.Price is { } supplied && supplied != quote.Total)))
+            throw new AppException(400, ErrorCodes.FinancialEvaluationInvalid, "Use the submitted itemized quote total.");
+
+        var entered = quote?.Total ?? evaluation.Price;
+        if (entered is not { } price || price <= 0 || price > 9999999999999999.99m || decimal.Round(price, 2) != price)
+            throw new AppException(400, ErrorCodes.FinancialEvaluationInvalid, "Enter a positive price with up to two decimal places.");
+
         if (!await DocumentsFor(bid, BidEnvelope.Financial).AnyAsync(cancellationToken))
             throw new AppException(409, ErrorCodes.EvaluationFileRequired, "The file must be available before recording this evaluation.");
 

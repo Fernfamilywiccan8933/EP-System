@@ -432,8 +432,10 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         await uow.RollbackAsync();
     }
 
-    [Fact]
-    public async Task TwoSuppliersOnOneTender_ReleaseFinancialOnlyForPassingBids()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TwoSuppliersOnOneTender_ReleaseFinancialOnlyForPassingBids(bool itemized)
     {
         using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
         using var factory = baseFactory.WithWebHostBuilder(builder =>
@@ -442,14 +444,39 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var entityId = await CreateEntityAsync(factory);
         var (publisher, _) = await CreateActorAsync(factory, entityId, RoleNames.ProcurementOfficer);
         var tenders = Tenders(entityId);
+        var requirements = itemized ? new TenderRequirements("USD", 70,
+            [new("Desks", "طاولات", 2.5m, "Unit", "وحدة", null, null), new("Chairs", "كراسٍ", 3, "Unit", "وحدة", null, null)]) : null;
+        var pdf = itemized ? "%PDF-1.7 supporting requirements"u8.ToArray() : null;
         using var created = await publisher.SendAsync(HttpMethod.Post, tenders,
-            new TenderDraftRequest(DateTimeOffset.UtcNow.AddHours(2), [English, Arabic]));
-        var tender = await ReadTenderAsync(created, HttpStatusCode.Created);
+            new TenderDraftRequest(DateTimeOffset.UtcNow.AddHours(2), [English, Arabic], RequireItemizedQuote: itemized));
+        var draftResponse = await ReadTenderAsync(created, HttpStatusCode.Created);
+        if (itemized)
+        {
+            using var missingItems = await publisher.SendAsync(HttpMethod.Post, $"{tenders}/{draftResponse.Id}/publish");
+            Assert.Equal(HttpStatusCode.BadRequest, missingItems.StatusCode);
+            using var updated = await publisher.SendAsync(HttpMethod.Patch, $"{tenders}/{draftResponse.Id}",
+                new TenderDraftRequest(null, null, requirements, RequirementsPdf: pdf));
+            Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
+        }
+        var tender = draftResponse;
         using var published = await publisher.SendAsync(HttpMethod.Post, $"{tenders}/{tender.Id}/publish");
         Assert.Equal(HttpStatusCode.OK, published.StatusCode);
 
         var alpha = await RegisterSupplierSessionAsync();
         var beta = await RegisterSupplierSessionAsync();
+        if (itemized)
+        {
+            var catalog = alpha.Path[..^4];
+            using var supplierDetail = await alpha.Session.SendAsync(HttpMethod.Get, catalog);
+            var available = await supplierDetail.Content.ReadFromJsonAsync<PublishedTenderResponse>();
+            Assert.Equal(requirements!.Items, available!.Requirements!.Items);
+            Assert.True(available.HasRequirementsPdf);
+            using var downloadedRequirements = await alpha.Session.SendAsync(HttpMethod.Get, $"{catalog}/requirements-pdf");
+            Assert.Equal(pdf, await downloadedRequirements.Content.ReadAsByteArrayAsync());
+            using var frozen = await publisher.SendAsync(HttpMethod.Patch, $"{tenders}/{draftResponse.Id}",
+                new TenderDraftRequest(null, null, requirements with { TechnicalWeight = 40 }));
+            Assert.Equal(HttpStatusCode.Conflict, frozen.StatusCode);
+        }
         var alphaReceipt = await SubmitAsync(alpha, "alpha", "en");
         using var betaDraft = await beta.Session.SendAsync(HttpMethod.Get, $"{beta.Path}/documents");
         var betaWorkspace = await betaDraft.Content.ReadFromJsonAsync<BidWorkspace>();
@@ -473,6 +500,12 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
 
         var (reviewer, reviewerId) = await CreateActorAsync(factory, entityId, RoleNames.TenderCreator);
         var (openingOfficer, officerId) = await CreateActorAsync(factory, entityId, RoleNames.BidOpeningOfficer);
+        var (scoringOfficer, scoringOfficerId) = await CreateActorAsync(factory, entityId, RoleNames.ScoringOfficer);
+        var scoringPath = $"{tenders}/{tender.Id}/official-scoring";
+        using var unauthorizedScoring = await publisher.SendAsync(HttpMethod.Post, scoringPath);
+        Assert.Equal(HttpStatusCode.Forbidden, unauthorizedScoring.StatusCode);
+        using var prematureScoring = await scoringOfficer.SendAsync(HttpMethod.Post, scoringPath);
+        Assert.Equal(HttpStatusCode.Conflict, prematureScoring.StatusCode);
         var outsideEntity = await CreateEntityAsync(factory);
         var (outside, outsideId) = await CreateActorAsync(factory, outsideEntity, RoleNames.ProcurementOfficer);
         var openingPath = $"{tenders}/{tender.Id}/opening/technical";
@@ -555,6 +588,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
                 .Select(file => new { file.Envelope, file.SupplierId }).ToListAsync();
             Assert.Equal(2, files.Count);
             Assert.All(files, file => Assert.Equal(BidEnvelope.Technical, file.Envelope));
+            Assert.Empty(await runtime.BidPriceQuotes.Where(quote => quote.TenderId == tender.Id).ToListAsync());
             Assert.DoesNotContain(files, file => file.SupplierId == draftOnly.Id);
             await uow.CommitAsync();
         }
@@ -571,7 +605,12 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.OK, fail.StatusCode);
         using var forbiddenFinancialRelease = await reviewer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenFinancialRelease.StatusCode);
-        using var financialRelease = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
+        if (itemized)
+        {
+            using var wrongCurrency = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "EUR" });
+            Assert.Equal(HttpStatusCode.BadRequest, wrongCurrency.StatusCode);
+        }
+        using var financialRelease = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, itemized ? new { } : new { currency = "USD" });
         Assert.Equal(HttpStatusCode.OK, financialRelease.StatusCode);
         var financialStatus = await financialRelease.Content.ReadFromJsonAsync<EvaluationWorkspaceResponse>();
         Assert.NotNull(financialStatus?.FinancialOpenedAtUtc);
@@ -586,7 +625,11 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.OK, financialList.StatusCode);
         var financialBids = await financialList.Content.ReadFromJsonAsync<TenderPage<FinancialBidResponse>>();
         Assert.NotNull(financialBids);
-        Assert.Equal(alphaReceipt.Id, Assert.Single(financialBids.Items).Id);
+        var passingBid = Assert.Single(financialBids.Items);
+        Assert.Equal(alphaReceipt.Id, passingBid.Id);
+        Assert.Equal(itemized ? 28.75m : null, passingBid.Quote?.Total);
+        using var incompleteScoring = await scoringOfficer.SendAsync(HttpMethod.Post, scoringPath);
+        Assert.Equal(HttpStatusCode.Conflict, incompleteScoring.StatusCode);
         using var betaSealed = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{betaReceipt.Id}/document");
         Assert.Equal(HttpStatusCode.NotFound, betaSealed.StatusCode);
         using var alphaFinancial = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{alphaReceipt.Id}/document");
@@ -595,11 +638,31 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         using var invalidPrice = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation", new { price = -1 });
         Assert.Equal(HttpStatusCode.BadRequest, invalidPrice.StatusCode);
         using var priced = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation",
-            new { price = 1250.25m, notes = "Quoted total" });
+            new { price = itemized ? (decimal?)null : 1250.25m, notes = "Quoted total" });
         Assert.Equal(HttpStatusCode.OK, priced.StatusCode);
         using var persisted = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids");
         var pricedBids = await persisted.Content.ReadFromJsonAsync<TenderPage<FinancialBidResponse>>();
-        Assert.Equal(1250.25m, Assert.Single(pricedBids!.Items).Evaluation!.Price);
+        var total = itemized ? 28.75m : 1250.25m;
+        Assert.Equal(total, Assert.Single(pricedBids!.Items).Evaluation!.Price);
+        var concurrent = await Task.WhenAll(scoringOfficer.SendAsync(HttpMethod.Post, scoringPath),
+            scoringOfficer.SendAsync(HttpMethod.Post, scoringPath));
+        using var ranked = concurrent[0];
+        using var repeatedScoring = concurrent[1];
+        Assert.All(concurrent, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        var score = await ranked.Content.ReadFromJsonAsync<OfficialScores>();
+        Assert.Equal(score!.Id, (await repeatedScoring.Content.ReadFromJsonAsync<OfficialScores>())!.Id);
+        Assert.Equal(itemized ? 70 : 60, score.TechnicalWeight);
+        Assert.Equal(betaReceipt.Id, Assert.Single(score.ExcludedBids));
+        var winner = Assert.Single(score.Ranking);
+        Assert.Equal(alphaReceipt.Id, winner.BidId);
+        Assert.Equal(total, winner.Price);
+        Assert.Equal(100m, winner.PriceScore);
+        Assert.Equal(itemized ? 89.675m : 91.15m, winner.TotalScore);
+        using var lookup = await scoringOfficer.SendAsync(HttpMethod.Get, scoringPath);
+        Assert.Equal(HttpStatusCode.OK, lookup.StatusCode);
+        using var afterScoring = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation",
+            new { price = total, notes = "Locked" });
+        Assert.Equal(HttpStatusCode.Conflict, afterScoring.StatusCode);
         await using (var runtime = CreateDb(fixture.AppConnectionString, tenant))
         {
             var uow = new UnitOfWork(runtime, tenant);
@@ -609,6 +672,10 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             var financialFiles = await runtime.BidDocuments.Where(file => file.TenderId == tender.Id && file.Envelope == BidEnvelope.Financial)
                 .Select(file => file.SupplierId).ToListAsync();
             Assert.Equal(alpha.Id, Assert.Single(financialFiles));
+            var visibleQuotes = await runtime.BidPriceQuotes.Where(quote => quote.TenderId == tender.Id)
+                .Select(quote => quote.BidId).ToListAsync();
+            if (itemized) Assert.Equal(alphaReceipt.Id, Assert.Single(visibleQuotes));
+            else Assert.Empty(visibleQuotes);
             await uow.CommitAsync();
         }
 
@@ -620,6 +687,9 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, financialAfterRemoval.StatusCode);
         await using (var db = CreateDb(fixture.BootstrapConnectionString))
         {
+            var scoringAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
+                && entry.Action == AuditActions.Entity.OfficialScoringCompleted);
+            Assert.Equal(scoringOfficerId, scoringAudit.ActorUserId);
             var openedAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
                 && entry.Action == AuditActions.Entity.TechnicalOpeningReleased);
             Assert.Equal(officerId, openedAudit.ActorUserId);
@@ -679,14 +749,21 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
                 Assert.Equal(HttpStatusCode.OK, uploaded.StatusCode);
             }
 
-            using var final = await supplier.Session.SendAsync(HttpMethod.Post, supplier.Path);
+            if (itemized)
+            {
+                using var partial = await supplier.Session.SendAsync(HttpMethod.Post, supplier.Path, new SubmitBidRequest([10m]));
+                Assert.Equal(HttpStatusCode.BadRequest, partial.StatusCode);
+            }
+            using var final = await supplier.Session.SendAsync(HttpMethod.Post, supplier.Path,
+                itemized ? new SubmitBidRequest(marker == "alpha" ? [10m, 1.25m] : [5m, 1m]) : null);
             Assert.Equal(HttpStatusCode.Created, final.StatusCode);
             var receipt = await final.Content.ReadFromJsonAsync<BidReceipt>();
             Assert.NotNull(receipt);
             using var workspaceResponse = await files.GetAsync($"{supplier.Path}/documents");
             var workspace = await workspaceResponse.Content.ReadFromJsonAsync<BidWorkspace>();
             Assert.NotNull(workspace);
-            Assert.Equal(receipt, workspace.Receipt);
+            Assert.Equal(receipt with { Quote = null }, workspace.Receipt! with { Quote = null });
+            Assert.Equal(receipt.Quote?.Total, workspace.Receipt!.Quote?.Total);
             Assert.Equal(2, workspace.Documents.Count);
             foreach (var (envelope, bytes) in documents)
             {

@@ -29,6 +29,13 @@ internal sealed class BidDocumentService(
             throw NotFound();
         }
 
+        if (receipt is not null)
+        {
+            var stored = await db.BidPriceQuotes.AsNoTracking().SingleOrDefaultAsync(quote =>
+                quote.TenderId == tenderId && quote.BidId == receipt.Id, cancellationToken);
+            if (stored is not null) receipt = receipt with { Quote = encryption.DecryptQuote(stored) };
+        }
+
         var files = await db.BidDocuments.Where(document => document.SupplierId == supplierId && document.TenderId == tenderId)
             .Select(document => new { document.Id, document.Envelope, document.UploadedAtUtc }).ToListAsync(cancellationToken);
         return new BidWorkspace(receipt, files.Select(file =>

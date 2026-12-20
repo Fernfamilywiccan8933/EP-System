@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using EProcurement.Application.Bids;
 using EProcurement.Application.Common;
 using EProcurement.Domain.Bids;
 using Microsoft.Extensions.Configuration;
@@ -12,24 +14,49 @@ internal sealed class BidDocumentEncryption(IConfiguration configuration)
     private const int TagLength = 16;
     private const int HeaderLength = NonceLength + TagLength;
 
-    public byte[] Encrypt(BidDocument document, ReadOnlySpan<byte> content)
+    public byte[] Encrypt(BidDocument document, ReadOnlySpan<byte> content) => Encrypt(content, AssociatedData(document));
+
+    public BidPriceQuote EncryptQuote(Bid bid, BidQuote quote) => new()
+    {
+        BidId = bid.Id, GovernmentEntityId = bid.GovernmentEntityId, TenderId = bid.TenderId,
+        EncryptedContent = Encrypt(JsonSerializer.SerializeToUtf8Bytes(quote), QuoteData(bid.GovernmentEntityId, bid.TenderId, bid.Id)),
+    };
+
+    public BidQuote DecryptQuote(BidPriceQuote quote)
+    {
+        try
+        {
+            return JsonSerializer.Deserialize<BidQuote>(Decrypt(quote.EncryptedContent,
+                QuoteData(quote.GovernmentEntityId, quote.TenderId, quote.BidId)))!;
+        }
+        catch (CryptographicException)
+        {
+            throw new AppException(503, ErrorCodes.BidDocumentStorageUnavailable, "Bid storage is unavailable.");
+        }
+    }
+
+    private static byte[] QuoteData(Guid entityId, Guid tenderId, Guid bidId) =>
+        Encoding.UTF8.GetBytes($"eprocurement:bid-price-quote:v1:{entityId:D}:{tenderId:D}:{bidId:D}");
+
+    private byte[] Encrypt(ReadOnlySpan<byte> content, byte[] associatedData)
     {
         using var cipher = CreateCipher();
         var payload = new byte[HeaderLength + content.Length];
         var nonce = payload.AsSpan(0, NonceLength);
         RandomNumberGenerator.Fill(nonce);
         cipher.Encrypt(nonce, content, payload.AsSpan(HeaderLength), payload.AsSpan(NonceLength, TagLength),
-            AssociatedData(document));
+            associatedData);
         return payload;
     }
 
-    public byte[] Decrypt(BidDocument document)
+    public byte[] Decrypt(BidDocument document) => Decrypt(document.EncryptedContent, AssociatedData(document));
+
+    private byte[] Decrypt(ReadOnlySpan<byte> payload, byte[] associatedData)
     {
         using var cipher = CreateCipher();
-        var payload = document.EncryptedContent.AsSpan();
         var content = new byte[payload.Length - HeaderLength];
         cipher.Decrypt(payload[..NonceLength], payload[HeaderLength..], payload.Slice(NonceLength, TagLength), content,
-            AssociatedData(document));
+            associatedData);
         return content;
     }
 
