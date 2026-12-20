@@ -127,7 +127,7 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
     }
 
     [Fact]
-    public async Task Refresh_AfterEntitySuspended_Fails()
+    public async Task EntityReactivation_RestoresAccessForActiveMembersAndAuditsOnce()
     {
         var email = NewEmail();
         var userId = await CreateUserAsync(email);
@@ -139,12 +139,42 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var switched = await client.SendAsync(HttpMethod.Post, "/api/auth/context/entity", new { governmentEntityId = entity });
         await client.ReadTokenAsync(switched);
 
-        await ExecuteSuperAsync(
-            """UPDATE "GovernmentEntities" SET "Status" = 'Suspended' WHERE "Id" = @id;""",
-            ("id", entity));
+        var adminEmail = NewEmail();
+        var adminId = await CreateUserAsync(adminEmail);
+        await AssignPlatformAdminAsync(adminId);
+        var admin = await CreateSessionAsync();
+        await admin.LoginAsync(adminEmail);
+        var entityUrl = $"/api/platform/entities/{entity}";
+        using var suspended = await admin.SendAsync(HttpMethod.Patch, entityUrl, new { status = "Suspended" });
+        Assert.Equal(HttpStatusCode.OK, suspended.StatusCode);
 
-        var refresh = await client.SendAsync(HttpMethod.Post, "/api/auth/refresh", bearer: false, csrf: true);
+        using var refresh = await client.SendAsync(HttpMethod.Post, "/api/auth/refresh", bearer: false, csrf: true);
         Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
+
+        await client.LoginAsync(email);
+        using var denied = await client.SendAsync(HttpMethod.Patch, entityUrl, new { status = "Active" });
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        var updates = await Task.WhenAll(admin.SendAsync(HttpMethod.Patch, entityUrl, new { status = "Active" }),
+            admin.SendAsync(HttpMethod.Patch, entityUrl, new { status = "Active" }));
+        foreach (var update in updates)
+        {
+            using (update)
+            {
+                Assert.Equal(HttpStatusCode.OK, update.StatusCode);
+                Assert.Equal("Active", (await update.Content.ReadFromJsonAsync<GovernmentEntityResponse>(JsonOptions))!.Status);
+            }
+        }
+
+        using var reselected = await client.SendAsync(HttpMethod.Post, "/api/auth/context/entity", new { governmentEntityId = entity });
+        Assert.Equal(HttpStatusCode.OK, reselected.StatusCode);
+
+        using var audit = await admin.SendAsync(HttpMethod.Get, "/api/platform/audit-logs?pageSize=100");
+        var page = await audit.Content.ReadFromJsonAsync<PlatformAuditLogPageResponse>(JsonOptions);
+        var entry = Assert.Single(page!.Items, row => row.ResourceId == entity.ToString("D")
+            && row.Action == AuditActions.Platform.EntityReactivated);
+        Assert.Equal(adminId, entry.ActorUserId);
+        Assert.NotNull(entry.Resource);
     }
 
     [Fact]

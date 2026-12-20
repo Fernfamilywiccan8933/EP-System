@@ -170,7 +170,8 @@
         "entity": {
           "created": "Entity created",
           "updated": "Entity updated",
-          "suspended": "Entity suspended"
+          "suspended": "Entity suspended",
+          "reactivated": "Entity reactivated"
         },
         "account": { "invited": "User invited" },
         "supplier": { "created": "Supplier registered" },
@@ -400,6 +401,11 @@
       "status": "Status",
       "createAction": "Create entity",
       "suspendAction": "Suspend entity",
+      "reactivateAction": "Reactivate entity",
+      "reactivateHeading": "Reactivate this government entity?",
+      "reactivateDescription": "Members with active access can use this entity again.",
+      "reactivated": "Government entity reactivated.",
+      "reactivateFailed": "Could not reactivate entity.",
       "suspendHeading": "Suspend this government entity?",
       "suspendDescription": "Members will lose access to this government entity.",
       "suspended": "Government entity suspended.",

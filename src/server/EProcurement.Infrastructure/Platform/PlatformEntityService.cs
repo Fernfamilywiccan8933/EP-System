@@ -100,7 +100,9 @@ public sealed class PlatformEntityService(
         await unitOfWork.BeginPlatformTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var entity = await db.GovernmentEntities.SingleOrDefaultAsync(item => item.Id == id, cancellationToken).ConfigureAwait(false);
+            var entity = await db.GovernmentEntities.FromSql($"""
+                SELECT * FROM "GovernmentEntities" WHERE "Id" = {id} FOR UPDATE
+                """).SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
             if (entity is null)
             {
                 throw new AppException(404, ErrorCodes.NotFound, "Resource was not found.");
@@ -128,7 +130,6 @@ public sealed class PlatformEntityService(
                 }
             }
 
-            var suspended = false;
             if (changesStatus)
             {
                 await RequireAsync(PermissionNames.PlatformEntitiesSuspend, cancellationToken).ConfigureAwait(false);
@@ -138,18 +139,20 @@ public sealed class PlatformEntityService(
                     nameof(GovernmentEntityStatus.Active) => GovernmentEntityStatus.Active,
                     _ => throw new AppException(400, ErrorCodes.Validation, "Status must be Active or Suspended."),
                 };
-                suspended = entity.Status == GovernmentEntityStatus.Suspended;
             }
 
             entity.UpdatedAtUtc = DateTimeOffset.UtcNow;
-            if (changesName || (changesStatus && !suspended))
+            if (changesName)
             {
                 audit.Stage(Audit(AuditActions.Platform.EntityUpdated, entity.Id, actorId));
             }
 
-            if (suspended)
+            if (changesStatus)
             {
-                audit.Stage(Audit(AuditActions.Platform.EntitySuspended, entity.Id, actorId));
+                var entry = entity.Status == GovernmentEntityStatus.Suspended
+                    ? Audit(AuditActions.Platform.EntitySuspended, entity.Id, actorId)
+                    : Audit(AuditActions.Platform.EntityReactivated, entity.Id, actorId) with { GovernmentEntityId = null };
+                audit.Stage(entry);
             }
 
             await SaveAsync(cancellationToken).ConfigureAwait(false);

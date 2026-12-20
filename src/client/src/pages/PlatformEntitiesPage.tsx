@@ -34,7 +34,7 @@ export function PlatformEntitiesPage() {
   const [creating, setCreating] = useState(false)
 
   const canCreate = hasPermission(Permissions.platformEntitiesCreate)
-  const canSuspend = hasPermission(Permissions.platformEntitiesSuspend)
+  const canChangeStatus = hasPermission(Permissions.platformEntitiesSuspend)
   const interacting = creating || action.selection !== null
 
   const displayName = (entity: GovernmentEntityResponse) =>
@@ -64,8 +64,8 @@ export function PlatformEntitiesPage() {
     }
   }
 
-  async function suspend(id: string) {
-    const updated = await updateGovernmentEntity(id, { status: 'Suspended' })
+  async function changeStatus(id: string, status: 'Active' | 'Suspended') {
+    const updated = await updateGovernmentEntity(id, { status })
     updateData((data) => ({ ...data, items: data.items.map((entity) => entity.id === id ? updated : entity) }))
   }
 
@@ -148,30 +148,33 @@ export function PlatformEntitiesPage() {
               <th scope="col">{t('platform.entities.code')}</th>
               <th scope="col">{t('platform.entities.name')}</th>
               <th scope="col">{t('platform.entities.status')}</th>
-              {canSuspend ? <th scope="col">{t('common.actions')}</th> : null}
+              {canChangeStatus ? <th scope="col">{t('common.actions')}</th> : null}
             </tr>
           </thead>
           <tbody>
             {result.items.length === 0 ? (
               <tr>
-                <td colSpan={canSuspend ? 4 : 3}>{t('platform.entities.empty')}</td>
+                <td colSpan={canChangeStatus ? 4 : 3}>{t('platform.entities.empty')}</td>
               </tr>
             ) : (
               result.items.map((entity) => {
-                const selected = canSuspend && action.selection === entity.id
+                const selected = canChangeStatus && action.selection === entity.id
+                const reactivating = entity.status === 'Suspended'
+                const statusAction = reactivating ? 'reactivate' : 'suspend'
+                const actionLabel = t(`platform.entities.${statusAction}Action`)
                 return (
                   <Fragment key={entity.id}>
                     <tr>
                       <td className="data-table__wrap-text"><bdi className="reference" dir="ltr">{entity.code}</bdi></td>
                       <th scope="row" className="admin-row-label data-table__wrap-text"><bdi>{displayName(entity)}</bdi></th>
                       <td><StatusBadge status={entity.status} /></td>
-                      {canSuspend ? (
+                      {canChangeStatus ? (
                         <td>
-                          {entity.status === 'Active' ? (
-                            <button type="button" className="btn btn--secondary" disabled={creating || action.selection !== null}
+                          {entity.status === 'Active' || reactivating ? (
+                            <button key={entity.status} type="button" className="btn btn--secondary" disabled={interacting}
                               aria-expanded={selected} aria-controls={selected ? action.panelId : undefined}
                               onClick={(event) => action.open(entity.id, event.currentTarget)}>
-                              {t('platform.entities.suspendAction')}
+                              {actionLabel}
                             </button>
                           ) : null}
                         </td>
@@ -180,15 +183,18 @@ export function PlatformEntitiesPage() {
                     {selected ? (
                       <tr className="admin-row-panel-row">
                         <td colSpan={4}>
-                          <AdminRowAction id={action.panelId} title={t('platform.entities.suspendHeading')}
-                            confirmLabel={t('platform.entities.suspendAction')} busy={action.phase === 'pending'} destructive
-                            error={action.phase === 'failed' ? t('platform.entities.suspendFailed') : undefined}
-                            onCancel={action.cancel} onConfirm={() => action.submit(() => suspend(entity.id), 'platform.entities.suspended')}>
+                          <AdminRowAction id={action.panelId} title={t(`platform.entities.${statusAction}Heading`)}
+                            confirmLabel={actionLabel} busy={action.phase === 'pending'} destructive={!reactivating}
+                            error={action.phase === 'failed' ? t(`platform.entities.${statusAction}Failed`) : undefined}
+                            onCancel={action.cancel} onConfirm={() => action.submit(
+                              () => changeStatus(entity.id, reactivating ? 'Active' : 'Suspended'),
+                              reactivating ? 'platform.entities.reactivated' : 'platform.entities.suspended',
+                            )}>
                             <dl className="admin-action-details">
                               <div><dt>{t('platform.entities.name')}</dt><dd><bdi>{displayName(entity)}</bdi></dd></div>
                               <div><dt>{t('platform.entities.code')}</dt><dd><bdi>{entity.code}</bdi></dd></div>
                             </dl>
-                            <p>{t('platform.entities.suspendDescription')}</p>
+                            <p>{t(`platform.entities.${statusAction}Description`)}</p>
                           </AdminRowAction>
                         </td>
                       </tr>

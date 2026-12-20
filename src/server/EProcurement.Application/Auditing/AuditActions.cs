@@ -43,6 +43,7 @@ public static class AuditActions
         public const string SupplierCreated = "platform.supplier.created";
         public const string EntityCreated = "platform.entity.created";
         public const string EntitySuspended = "platform.entity.suspended";
+        public const string EntityReactivated = "platform.entity.reactivated";
         public const string EntityUpdated = "platform.entity.updated";
         public const string CrossEntityGrantCreated = "platform.cross_entity_grant.created";
         public const string CrossEntityGrantRevoked = "platform.cross_entity_grant.revoked";
@@ -93,6 +94,7 @@ public static class AuditActions
         Platform.AccountInvited,
         Platform.SupplierCreated,
         Platform.EntitySuspended,
+        Platform.EntityReactivated,
         Platform.EntityUpdated,
         Platform.CrossEntityGrantCreated,
         Platform.CrossEntityGrantRevoked,

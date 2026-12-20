@@ -170,7 +170,8 @@
         "entity": {
           "created": "إنشاء جهة حكومية",
           "updated": "تحديث جهة حكومية",
-          "suspended": "تعليق جهة حكومية"
+          "suspended": "تعليق جهة حكومية",
+          "reactivated": "إعادة تفعيل جهة حكومية"
         },
         "account": { "invited": "دعوة مستخدم" },
         "supplier": { "created": "تسجيل مورّد" },
@@ -400,6 +401,11 @@
       "status": "الحالة",
       "createAction": "إنشاء جهة",
       "suspendAction": "تعليق الجهة",
+      "reactivateAction": "إعادة تفعيل الجهة",
+      "reactivateHeading": "هل تريد إعادة تفعيل هذه الجهة الحكومية؟",
+      "reactivateDescription": "يمكن للأعضاء الذين لديهم عضوية نشطة استخدام هذه الجهة مجددًا.",
+      "reactivated": "تمت إعادة تفعيل الجهة الحكومية.",
+      "reactivateFailed": "تعذرت إعادة تفعيل الجهة.",
       "suspendHeading": "هل تريد تعليق هذه الجهة الحكومية؟",
       "suspendDescription": "سيفقد الأعضاء حق الوصول إلى هذه الجهة الحكومية.",
       "suspended": "تم تعليق الجهة الحكومية.",

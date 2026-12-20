@@ -163,6 +163,15 @@ it.each([
     response: () => Response.json({ ...entities[1], status: 'Suspended' }),
   },
   {
+    name: 'government entity reactivation', locale: 'ar' as const, path: '/platform/entities',
+    rowName: /مديرية الصحة/, otherRowName: /مديرية التربية/, actionLabel: 'إعادة تفعيل الجهة', cancelLabel: 'إلغاء',
+    heading: 'هل تريد إعادة تفعيل هذه الجهة الحكومية؟', details: ['مديرية الصحة', 'HEA'],
+    request: { method: 'PATCH', path: `${entitiesPath}/${otherEntityId}`, body: { status: 'Active' } },
+    success: 'تمت إعادة تفعيل الجهة الحكومية.', failure: 'تعذرت إعادة تفعيل الجهة.', before: 'معلّقة', after: 'نشطة',
+    entityRows: entities.map(entity => entity.id === otherEntityId ? { ...entity, status: 'Suspended' } : entity),
+    response: () => Response.json(entities[1]),
+  },
+  {
     name: 'cross-entity grant revocation', locale: 'ar' as const, path: '/platform/grants',
     rowName: /مديرية التربية/, otherRowName: /مديرية النقل/, actionLabel: 'إلغاء التفويض', cancelLabel: 'إلغاء',
     heading: 'هل تريد إلغاء هذا التفويض بين الجهات؟', details: ['EDU (مديرية التربية)', 'HEA (مديرية الصحة)', 'تقرير تشغيلي'],
@@ -175,7 +184,7 @@ it.each([
   const user = userEvent.setup()
   const first = deferredResponse()
   let attempts = 0
-  const { writes } = renderAdmin(scenario.path, () => ++attempts === 1 ? first.response : scenario.response())
+  const { writes } = renderAdmin(scenario.path, () => ++attempts === 1 ? first.response : scenario.response(), scenario.entityRows)
   const row = await screen.findByRole('row', { name: scenario.rowName })
   const otherRow = screen.getByRole('row', { name: scenario.otherRowName })
   const original = otherRow.textContent
