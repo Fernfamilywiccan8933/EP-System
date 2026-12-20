@@ -419,6 +419,14 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var revoked = await admin.SendAsync(HttpMethod.Delete, $"/api/platform/cross-entity-grants/{grant.Id}");
         Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
         Assert.True(await AuditExistsAsync(AuditActions.Platform.CrossEntityGrantRevoked, grant.Id.ToString("D")));
+        using var auditResponse = await admin.SendAsync(HttpMethod.Get, "/api/platform/audit-logs?pageSize=100");
+        Assert.Equal(HttpStatusCode.OK, auditResponse.StatusCode);
+        var slice = await auditResponse.Content.ReadFromJsonAsync<PlatformAuditLogPageResponse>(JsonOptions);
+        var auditedGrant = Assert.Single(slice!.Items, row =>
+            row.ResourceId == grant.Id.ToString("D") && row.Action == AuditActions.Platform.CrossEntityGrantRevoked);
+        Assert.NotNull(auditedGrant.Resource?.Target);
+        Assert.NotEqual(auditedGrant.Resource.Subject.Code, auditedGrant.Resource.Target.Code);
+        Assert.Equal("OperationalReport", auditedGrant.Resource.Scope);
 
         var user = await CreateSessionAsync();
         Assert.Equal(HttpStatusCode.OK, (await user.LoginAsync(userEmail)).StatusCode);

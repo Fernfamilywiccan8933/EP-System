@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using EProcurement.Application.Auth;
+using EProcurement.Application.Auditing;
 using EProcurement.Application.Platform;
 using EProcurement.Application.Rbac;
 using EProcurement.IntegrationTests.Database;
@@ -95,5 +96,16 @@ public sealed class AccountEnrollmentTests(PostgreSqlRoleTestsFixture fixture)
             using var forbidden = await member.SendAsync(HttpMethod.Get, basePath);
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         }
+
+        using var audit = await admin.SendAsync(HttpMethod.Get, "/api/platform/audit-logs?pageSize=100");
+        Assert.Equal(HttpStatusCode.OK, audit.StatusCode);
+        var items = (await audit.Content.ReadFromJsonAsync<PlatformAuditLogPageResponse>())!.Items;
+        Assert.Contains(items, item => item.ResourceId == entity.Id.ToString("D")
+            && item.Resource?.Subject.NameAr == entity.NameAr);
+        Assert.Contains(items, item => item.ResourceId == supplier.Id.ToString("D")
+            && item.Resource?.Subject.NameEn == supplier.NameEn);
+        foreach (var (_, _, role, _) in scenarios)
+            Assert.Contains(items, item => item.Action == AuditActions.Platform.AccountInvited
+                && item.Resource?.Subject.NameEn == $"{role.ToLowerInvariant()}-{marker}@example.test");
     }
 }

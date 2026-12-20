@@ -44,11 +44,6 @@ export function TenderRegister({
               <tr key={item.id}>
                 <th scope="row">
                   <div className="subject">
-                    {'status' in item && (
-                      <bdi className="reference" dir="ltr" title={item.id}>
-                        {item.id.slice(0, 12)}
-                      </bdi>
-                    )}
                     <Link
                       to={{ pathname: basePath + '/' + item.id, search }}
                       data-tender-id={item.id}

@@ -1,4 +1,6 @@
 import { ScrollableTable } from '../components/ScrollableTable'
+import { RecordDetails } from '../components/RecordDetails'
+import { shortReference } from '../components/shortReference'
 import { Fragment, type FormEvent, useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ApiError } from '../api/httpClient'
@@ -40,7 +42,7 @@ export function CrossEntityGrantsPage() {
   const entityName = (id: string) => {
     const entity = organizations.get(id)
     if (!entity) {
-      return id
+      return t('common.organizationReference', { reference: shortReference(id) })
     }
     const name = i18n.language === 'ar' ? entity.nameAr || entity.nameEn : entity.nameEn || entity.nameAr
     return `${entity.code} (${name})`
@@ -182,8 +184,12 @@ export function CrossEntityGrantsPage() {
                 return (
                   <Fragment key={grant.id}>
                     <tr>
-                      <td><bdi>{source}</bdi></td>
-                      <td><bdi>{target}</bdi></td>
+                      <td><bdi>{source}</bdi>
+                        {!organizations.has(grant.sourceGovernmentEntityId) && <RecordDetails recordId={grant.sourceGovernmentEntityId} />}
+                      </td>
+                      <td><bdi>{target}</bdi>
+                        {!organizations.has(grant.targetGovernmentEntityId) && <RecordDetails recordId={grant.targetGovernmentEntityId} />}
+                      </td>
                       <td>{scope}</td>
                       <td>
                         <button type="button" className="btn btn--secondary" disabled={creating || action.selection !== null}

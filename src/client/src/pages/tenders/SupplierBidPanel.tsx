@@ -8,6 +8,8 @@ import { ApiError } from '../../api/httpClient'
 import { useApiRequest } from '../../api/useApiRequest'
 import { useActiveOrganization } from '../../auth/organizations'
 import { LoadingPanel } from '../../components/LoadingPanel'
+import { RecordDetails } from '../../components/RecordDetails'
+import { shortReference } from '../../components/shortReference'
 import type { TenderRequirements } from '../../api/tenderApi'
 import { QuoteSummary } from './TenderRequirements'
 import { normalizeDecimalInput, previewQuote } from './tenderPricing'
@@ -29,7 +31,7 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
 }) {
   const { t, i18n } = useTranslation()
   const activeOrganization = useActiveOrganization(i18n.language)
-  const organization = activeOrganization?.name ?? supplierId
+  const organization = activeOrganization?.name ?? t('common.supplierOrganization')
   const id = useId()
   const confirmation = useRef<HTMLDialogElement>(null)
   const fileInputs = useRef<Partial<Record<BidEnvelope, HTMLInputElement | null>>>({})
@@ -155,10 +157,11 @@ export function SupplierBidPanel({ supplierId, tenderId, deadline, now, canSubmi
       {receipt ? <section className="bid-receipt" aria-labelledby={`${id}-receipt`}>
         <h3 id={`${id}-receipt`} ref={receiptHeading} tabIndex={-1}>{t('bids.receipt')}</h3>
         <dl className="tender-review">
-          <div><dt>{t('bids.reference')}</dt><dd><bdi className="reference" dir="ltr">{receipt.id}</bdi></dd></div>
+          <div><dt>{t('bids.reference')}</dt><dd><bdi className="reference" dir="ltr">{shortReference(receipt.id)}</bdi></dd></div>
           <div><dt>{t('bids.organization')}</dt><dd><bdi>{organization}</bdi></dd></div>
           <div><dt>{t('bids.submittedAt')}</dt><dd><TenderDate value={receipt.submittedAtUtc} exact /></dd></div>
         </dl>
+        <RecordDetails recordId={receipt.id} />
         {receipt.quote && <QuoteSummary quote={receipt.quote} requirements={requirements} />}
         <p>{t('bids.locked')}</p>
       </section> : <p>{t(!open ? 'bids.closed' : canSubmit ? 'bids.instructions' : 'bids.readOnly')}</p>}

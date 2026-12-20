@@ -1,5 +1,9 @@
 namespace EProcurement.Application.Platform;
 
+public sealed record AuditResourceName(string NameEn, string? NameAr = null, string? Code = null);
+
+public sealed record AuditResourceSummary(AuditResourceName Subject, AuditResourceName? Target = null, string? Scope = null);
+
 public sealed record PlatformAuditLogResponse(
     Guid Id,
     DateTimeOffset OccurredAtUtc,
@@ -7,7 +11,8 @@ public sealed record PlatformAuditLogResponse(
     string Action,
     string ResourceType,
     string? ResourceId,
-    string? CorrelationId);
+    string? CorrelationId,
+    AuditResourceSummary? Resource = null);
 
 public sealed record PlatformAuditLogPageResponse(
     IReadOnlyList<PlatformAuditLogResponse> Items,

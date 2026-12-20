@@ -4,6 +4,8 @@ import { apiFetch, ApiError } from '../../api/httpClient'
 import { useApiRequest } from '../../api/useApiRequest'
 import { LoadingPanel } from '../../components/LoadingPanel'
 import { ScrollableTable } from '../../components/ScrollableTable'
+import { RecordDetails } from '../../components/RecordDetails'
+import { shortReference } from '../../components/shortReference'
 import { TenderDate } from './TenderElements'
 
 type Ranking = {
@@ -70,7 +72,10 @@ export function OfficialScoringPanel({ entityId, tenderId, onRun }: {
           <thead><tr>{['rank', 'bid', 'technicalScore', 'total', 'priceScore', 'weightedTechnical', 'weightedPrice', 'totalScore']
             .map(column => <th scope="col" key={column}>{t(`pricing.${column}`)}</th>)}</tr></thead>
           <tbody>{run.ranking.map(row => <tr key={row.bidId}>
-            <td>{number.format(row.rank)}</td><td><bdi className="reference">{row.bidId}</bdi></td>
+            <td>{number.format(row.rank)}</td><td>
+              <bdi className="reference" dir="ltr">{shortReference(row.bidId)}</bdi>
+              <RecordDetails recordId={row.bidId} />
+            </td>
             <td>{number.format(row.technicalScore)}</td><td><bdi>{number.format(row.price)} {run.currency}</bdi></td>
             <td>{number.format(row.priceScore)}</td><td>{number.format(row.weightedTechnical)}</td>
             <td>{number.format(row.weightedPrice)}</td><td>{number.format(row.totalScore)}</td>

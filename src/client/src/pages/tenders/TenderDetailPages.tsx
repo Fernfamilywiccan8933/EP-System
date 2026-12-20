@@ -11,6 +11,7 @@ import { useApiRequest } from '../../api/useApiRequest'
 import { useAuth } from '../../auth/AuthContext'
 import { ForbiddenPanel } from '../../components/ForbiddenPanel'
 import { LoadingPanel } from '../../components/LoadingPanel'
+import { RecordDetails } from '../../components/RecordDetails'
 import { TenderDraftForm } from './TenderDraftForm'
 import { DeadlineField, SupplierTenderStatus, TenderDate, TenderError, TenderReadiness, TenderStatusBadge } from './TenderElements'
 import { direction, languageFor, localDateInput, translated, validFutureDeadline } from './tenderPresentation'
@@ -86,7 +87,6 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
   return (
     <section className="page tender-page">
       <Link className="tender-back" to={{ pathname: '/entity/tenders', search }}>{t('tenders.backToList')}</Link>
-      <bdi className="reference" dir="ltr">{tender.id}</bdi>
       <header className="tender-heading">
         <div>
           <h1 className="page__title" lang={title?.language} dir={title ? direction(title.language) : undefined}>
@@ -96,6 +96,7 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
         </div>
         {tender.canEdit ? <Link className="btn btn--secondary tender-button-link" to={{ pathname: editPath, search }}>{t('tenders.edit')}</Link> : null}
       </header>
+      <RecordDetails recordId={tender.id} />
       {published ? <p className="tender-success" role="status">{t('tenders.publishedSuccess')}</p> : null}
       {isDraft && !canReviewPublication ? (
         <TenderReadiness ready={ready} actions={tender.canEdit ? { en: addTranslation('en'), ar: addTranslation('ar') } : undefined} />
@@ -146,8 +147,8 @@ function PublishForm({ entityId, tender, now, onPublished }: {
   const [error, setError] = useState<unknown>(null)
   const entity = entityMemberships.find((membership) => membership.governmentEntityId === entityId)
   const organization = languageFor(i18n.language) === 'ar'
-    ? entity?.nameAr || entity?.nameEn || entityId
-    : entity?.nameEn || entity?.nameAr || entityId
+    ? entity?.nameAr || entity?.nameEn || entity?.entityCode || t('common.governmentEntity')
+    : entity?.nameEn || entity?.nameAr || entity?.entityCode || t('common.governmentEntity')
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone
   const deadlineForReview = deadline === original ? tender.submissionDeadlineUtc : validFutureDeadline(deadline, now)
   const deadlineReady = Boolean(!errors.deadline && deadlineForReview && Date.parse(deadlineForReview) > now)
@@ -231,13 +232,13 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
   return (
     <section className="page tender-page">
       {back}
-      <bdi className="reference" dir="ltr">{tender.id}</bdi>
       <header>
         <p className="tender-hint">{locale === 'ar' ? tender.entityNameAr : tender.entityNameEn}</p>
         <h1 className="page__title" lang={translation?.language} dir={translation ? direction(translation.language) : undefined}>
           {translation?.title ?? t('tenders.untitled')}
         </h1>
       </header>
+      <RecordDetails recordId={tender.id} />
       <div className="detail-grid">
         <TenderDates deadline={tender.submissionDeadlineUtc} published={tender.publishedAtUtc} supplierTime={now} />
         {translation ? (

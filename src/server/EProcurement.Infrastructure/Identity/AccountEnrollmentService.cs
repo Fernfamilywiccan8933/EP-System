@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EProcurement.Application.Auditing;
 using EProcurement.Application.Auth;
 using EProcurement.Application.Common;
@@ -76,7 +77,8 @@ public sealed class AccountEnrollmentService(
         await unitOfWork.BeginPlatformTransactionAsync(cancellationToken);
         try
         {
-            StageAudit(AuditActions.Platform.AccountInvited, nameof(AccountInvitation), invitation.Id, invitation.IssuerId);
+            StageAudit(AuditActions.Platform.AccountInvited, nameof(AccountInvitation), invitation.Id, invitation.IssuerId,
+                JsonSerializer.Serialize(new { invitedEmail = invitation.Email }));
             await db.SaveChangesAsync(cancellationToken);
             await unitOfWork.CommitAsync(cancellationToken);
         }
@@ -187,8 +189,8 @@ public sealed class AccountEnrollmentService(
     private Guid RequireActor() => context.UserId ??
         throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
 
-    private void StageAudit(string action, string resource, Guid id, Guid actor) =>
-        audit.Stage(new AuditEntry(action, resource, id.ToString("D"), actor, null, null, context.IpAddress, context.CorrelationId));
+    private void StageAudit(string action, string resource, Guid id, Guid actor, string? metadata = null) =>
+        audit.Stage(new AuditEntry(action, resource, id.ToString("D"), actor, null, metadata, context.IpAddress, context.CorrelationId));
 
     private static AppException AccountExists() => new(409, ErrorCodes.InvitationAccountExists,
         "An account for this email already exists. Add its membership from the organization workspace.");

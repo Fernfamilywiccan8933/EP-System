@@ -3,6 +3,7 @@ import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { listPlatformAuditLogs } from '../api/platformAuditApi'
+import { AuditResource } from '../components/AuditResource'
 import { listEntityTenders, listSupplierTenders, type TenderPage } from '../api/tenderApi'
 import { useApiRequest } from '../api/useApiRequest'
 import { LoadingPanel } from '../components/LoadingPanel'
@@ -155,9 +156,9 @@ function AuditEvents() {
       {state.data.items.slice(0, 5).map((row) => (
         <li key={row.id}>
           <div>
-            <bdi>{t('command.events.' + row.action, { defaultValue: row.action })}</bdi>
-            <small dir="ltr">
-              {row.resourceType} {row.resourceId}
+            <bdi>{t('command.events.' + row.action, { defaultValue: t('platform.audit.unknownEvent') })}</bdi>
+            <small>
+              <AuditResource row={row} />
             </small>
           </div>
           <time dateTime={row.occurredAtUtc} title={new Date(row.occurredAtUtc).toLocaleString(i18n.language)}>

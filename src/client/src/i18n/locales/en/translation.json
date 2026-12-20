@@ -172,6 +172,8 @@
           "updated": "Entity updated",
           "suspended": "Entity suspended"
         },
+        "account": { "invited": "User invited" },
+        "supplier": { "created": "Supplier registered" },
         "cross_entity_grant": {
           "created": "Cross-entity grant created",
           "revoked": "Cross-entity grant revoked"
@@ -214,6 +216,11 @@
     "arabic": "Arabic"
   },
   "common": {
+    "viewDetails": "View details",
+    "recordId": "Record ID",
+    "governmentEntity": "Government entity",
+    "supplierOrganization": "Supplier organization",
+    "organizationReference": "Organization {{reference}}",
     "loading": "Loading…",
     "actions": "Actions",
     "forbiddenTitle": "Access denied",
@@ -424,6 +431,16 @@
       "revokeFailed": "Could not revoke grant."
     },
     "audit": {
+      "unknownEvent": "Platform activity",
+      "unknownResource": "Record",
+      "eventCode": "Event code",
+      "grantBetween": "From {{source}} to {{target}}",
+      "types": {
+        "AccountInvitation": "User invitation",
+        "CrossEntityGrant": "Cross-entity grant",
+        "GovernmentEntity": "Government entity",
+        "Supplier": "Supplier"
+      },
       "title": "Platform audit log",
       "loading": "Loading audit records…",
       "loadFailed": "Could not load audit records.",

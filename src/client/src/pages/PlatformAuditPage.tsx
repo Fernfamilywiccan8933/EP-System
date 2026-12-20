@@ -4,7 +4,9 @@ import { listPlatformAuditLogs } from '../api/platformAuditApi'
 import { ApiError } from '../api/httpClient'
 import { useApiRequest } from '../api/useApiRequest'
 import { LoadingPanel } from '../components/LoadingPanel'
+import { AuditResource } from '../components/AuditResource'
 import { Pagination } from '../components/Pagination'
+import { RecordDetails } from '../components/RecordDetails'
 import { ScrollableTable } from '../components/ScrollableTable'
 
 export function PlatformAuditPage() {
@@ -44,10 +46,12 @@ export function PlatformAuditPage() {
             {data.items.map((row) => (
               <tr key={row.id}>
                 <td><time dateTime={row.occurredAtUtc}>{formatDate.format(new Date(row.occurredAtUtc))}</time></td>
-                <td className="data-table__wrap-text"><bdi className="audit-action" dir="ltr">{row.action}</bdi></td>
                 <td className="data-table__wrap-text">
-                  <bdi dir="ltr">{row.resourceType}</bdi>
-                  {row.resourceId ? <bdi dir="ltr" className="text-muted data-table__secondary">{row.resourceId}</bdi> : null}
+                  {t('command.events.' + row.action, { defaultValue: t('platform.audit.unknownEvent') })}
+                </td>
+                <td className="data-table__wrap-text">
+                  <AuditResource row={row} />
+                  <RecordDetails recordId={row.resourceId} eventCode={row.action} />
                 </td>
               </tr>
             ))}

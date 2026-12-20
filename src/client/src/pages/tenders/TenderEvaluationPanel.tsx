@@ -5,6 +5,8 @@ import { ApiError } from '../../api/httpClient'
 import { useApiRequest } from '../../api/useApiRequest'
 import { LoadingPanel } from '../../components/LoadingPanel'
 import { Pagination } from '../../components/Pagination'
+import { RecordDetails } from '../../components/RecordDetails'
+import { shortReference } from '../../components/shortReference'
 import type { TenderRequirements } from '../../api/tenderApi'
 import { QuoteSummary } from './TenderRequirements'
 import { TenderDate } from './TenderElements'
@@ -256,7 +258,8 @@ function BidSummary({ bid, api, envelope, available }: {
   const { t } = useTranslation()
   const action = useEvaluationAction()
   return <>
-    <h4 className="reference"><bdi>{bid.id}</bdi></h4>
+    <h4>{t('bids.reference')} <bdi className="reference" dir="ltr">{shortReference(bid.id)}</bdi></h4>
+    <RecordDetails recordId={bid.id} />
     <p><TenderDate value={bid.submittedAtUtc} exact /></p>
     {available ? <button className="btn btn--secondary" type="button" disabled={action.busy} onClick={() => {
       void action.run(async () => {

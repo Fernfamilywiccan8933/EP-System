@@ -1,4 +1,5 @@
 import type { EntityMembershipSummary, SupplierMembershipSummary } from '../api/types'
+import { useTranslation } from 'react-i18next'
 import { useAuth } from './AuthContext'
 
 export type OrganizationKind = 'entity' | 'supplier'
@@ -32,17 +33,18 @@ export function supplierOption(membership: SupplierMembershipSummary, language: 
 }
 
 export function useActiveOrganization(language: string): Organization | null {
+  const { t } = useTranslation()
   const { user, entityMemberships, supplierMemberships } = useAuth()
   if (user?.activeGovernmentEntityId) {
     const id = user.activeGovernmentEntityId
     const membership = entityMemberships.find((item) => item.governmentEntityId === id)
-    return membership ? entityOption(membership, language) : { id, kind: 'entity', name: id }
+    return membership ? entityOption(membership, language) : { id, kind: 'entity', name: t('common.governmentEntity') }
   }
 
   if (user?.supplierOrganizationId) {
     const id = user.supplierOrganizationId
     const membership = supplierMemberships.find((item) => item.supplierId === id)
-    return membership ? supplierOption(membership, language) : { id, kind: 'supplier', name: id }
+    return membership ? supplierOption(membership, language) : { id, kind: 'supplier', name: t('common.supplierOrganization') }
   }
 
   return null

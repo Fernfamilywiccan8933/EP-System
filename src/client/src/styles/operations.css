@@ -112,8 +112,7 @@
   min-height: 49px;
   border-top: 1px solid var(--border);
 }
-.track span,
-.feed small {
+.track span {
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -173,6 +172,10 @@
   margin-inline-start: auto;
   font-weight: 400;
   flex: none;
+}
+.feed li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .feed small {
   display: block;

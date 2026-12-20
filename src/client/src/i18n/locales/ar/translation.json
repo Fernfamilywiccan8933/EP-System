@@ -172,6 +172,8 @@
           "updated": "تحديث جهة حكومية",
           "suspended": "تعليق جهة حكومية"
         },
+        "account": { "invited": "دعوة مستخدم" },
+        "supplier": { "created": "تسجيل مورّد" },
         "cross_entity_grant": {
           "created": "منح صلاحية بين الجهات",
           "revoked": "إلغاء صلاحية بين الجهات"
@@ -214,6 +216,11 @@
     "arabic": "العربية"
   },
   "common": {
+    "viewDetails": "عرض التفاصيل",
+    "recordId": "معرّف السجل",
+    "governmentEntity": "جهة حكومية",
+    "supplierOrganization": "مؤسسة مورّدة",
+    "organizationReference": "المؤسسة {{reference}}",
     "loading": "جاري التحميل…",
     "actions": "إجراءات",
     "forbiddenTitle": "تم رفض الوصول",
@@ -424,6 +431,16 @@
       "revokeFailed": "تعذر إلغاء التفويض."
     },
     "audit": {
+      "unknownEvent": "نشاط المنصة",
+      "unknownResource": "سجل",
+      "eventCode": "رمز الحدث",
+      "grantBetween": "من {{source}} إلى {{target}}",
+      "types": {
+        "AccountInvitation": "دعوة مستخدم",
+        "CrossEntityGrant": "تفويض بين الجهات",
+        "GovernmentEntity": "جهة حكومية",
+        "Supplier": "مورّد"
+      },
       "title": "سجل تدقيق المنصة",
       "loading": "جارٍ تحميل سجلات التدقيق…",
       "loadFailed": "تعذر تحميل سجلات التدقيق.",

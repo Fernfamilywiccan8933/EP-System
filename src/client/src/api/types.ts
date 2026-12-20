@@ -71,6 +71,8 @@ export type EntityMembershipResponse = {
 
 export type SupplierMembershipResponse = EntityMembershipResponse
 
+export type AuditResourceName = { nameEn: string; nameAr?: string | null; code?: string | null }
+
 export type PlatformAuditLogResponse = {
   id: string
   occurredAtUtc: string
@@ -78,6 +80,7 @@ export type PlatformAuditLogResponse = {
   action: string
   resourceType: string
   resourceId: string | null
+  resource?: { subject: AuditResourceName; target?: AuditResourceName | null; scope?: string | null } | null
   correlationId: string | null
 }
 
