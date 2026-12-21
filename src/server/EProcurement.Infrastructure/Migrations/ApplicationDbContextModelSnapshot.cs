@@ -316,6 +316,62 @@ namespace EProcurement.Infrastructure.Migrations
                     b.ToTable("TechnicalOpenings");
                 });
 
+            modelBuilder.Entity("EProcurement.Domain.Bids.TenderAward", b =>
+                {
+                    b.Property<Guid>("GovernmentEntityId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ApprovedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("AwardedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("BidId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<Guid>("ScoringRunId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SupplierNameAr")
+                        .HasColumnType("text");
+
+                    b.Property<string>("SupplierNameEn")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TenderTitleAr")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("TenderTitleEn")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.HasKey("GovernmentEntityId", "TenderId");
+
+                    b.HasIndex("GovernmentEntityId", "TenderId", "ScoringRunId")
+                        .IsUnique();
+
+                    b.HasIndex("SupplierId", "AwardedAtUtc", "TenderId");
+
+                    b.HasIndex("GovernmentEntityId", "TenderId", "BidId", "SupplierId")
+                        .IsUnique();
+
+                    b.ToTable("TenderAwards");
+                });
+
             modelBuilder.Entity("EProcurement.Domain.Bids.TenderCommitteeMember", b =>
                 {
                     b.Property<Guid>("GovernmentEntityId")
@@ -1689,6 +1745,23 @@ namespace EProcurement.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("GovernmentEntityId", "TenderId")
                         .HasPrincipalKey("GovernmentEntityId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EProcurement.Domain.Bids.TenderAward", b =>
+                {
+                    b.HasOne("EProcurement.Domain.Bids.OfficialScoringRun", null)
+                        .WithOne()
+                        .HasForeignKey("EProcurement.Domain.Bids.TenderAward", "GovernmentEntityId", "TenderId", "ScoringRunId")
+                        .HasPrincipalKey("EProcurement.Domain.Bids.OfficialScoringRun", "GovernmentEntityId", "TenderId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EProcurement.Domain.Bids.Bid", null)
+                        .WithOne()
+                        .HasForeignKey("EProcurement.Domain.Bids.TenderAward", "GovernmentEntityId", "TenderId", "BidId", "SupplierId")
+                        .HasPrincipalKey("EProcurement.Domain.Bids.Bid", "GovernmentEntityId", "TenderId", "Id", "SupplierId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

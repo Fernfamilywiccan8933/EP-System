@@ -8,6 +8,7 @@ export const Permissions = {
   entityUsersManage: 'entity.users.manage',
   entityTendersCreate: 'entity.tenders.create',
   entityScoringRunOfficial: 'entity.scoring.run_official',
+  entityAwardsDecide: 'entity.awards.decide',
   entityTendersPublish: 'entity.tenders.publish',
   supplierUsersManage: 'supplier.users.manage',
   supplierTendersViewPublished: 'supplier.tenders.view_published',

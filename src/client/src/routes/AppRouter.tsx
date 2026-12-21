@@ -12,6 +12,7 @@ import { LoginPage } from '../pages/LoginPage'
 import { PlatformAuditPage } from '../pages/PlatformAuditPage'
 import { PlatformEntitiesPage } from '../pages/PlatformEntitiesPage'
 import { SupplierMembershipsPage } from '../pages/SupplierMembershipsPage'
+import { SupplierNotificationsPage } from '../pages/SupplierNotificationsPage'
 import { EntityTenderPage, NewEntityTenderPage, SupplierTenderPage } from '../pages/tenders/TenderDetailPages'
 import { TenderIndexPage } from '../pages/tenders/TenderIndexPage'
 import { RequireAuth } from './RequireAuth'
@@ -48,6 +49,11 @@ export function createAppRouter() {
               <Route index element={<TenderIndexPage supplier />} />
               <Route path=":tenderId" element={<SupplierTenderPage />} />
             </Route>
+            <Route path="supplier/notifications" element={
+              <RequirePermission check={permissions => permissions.includes(Permissions.supplierBidsViewOwn)}>
+                <SupplierNotificationsPage />
+              </RequirePermission>
+            } />
             <Route
               path="platform/entities"
               element={

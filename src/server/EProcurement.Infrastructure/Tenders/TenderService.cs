@@ -204,7 +204,8 @@ public sealed class TenderService(
     private async Task<bool> CanViewPublishedAsync(Guid actorId, Guid entityId, CancellationToken cancellationToken) =>
         await permissions.HasPermissionAsync(actorId, PermissionNames.EntityBidsOpen, entityId, null, null, null, cancellationToken)
         || await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersManageCommittee, entityId, null, null, null, cancellationToken)
-        || await permissions.HasPermissionAsync(actorId, PermissionNames.EntityScoringRunOfficial, entityId, null, null, null, cancellationToken);
+        || await permissions.HasPermissionAsync(actorId, PermissionNames.EntityScoringRunOfficial, entityId, null, null, null, cancellationToken)
+        || await permissions.HasPermissionAsync(actorId, PermissionNames.EntityAwardsDecide, entityId, null, null, null, cancellationToken);
 
     private Guid RequireActor(Guid governmentEntityId)
     {

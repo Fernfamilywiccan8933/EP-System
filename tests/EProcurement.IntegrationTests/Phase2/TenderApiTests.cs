@@ -433,9 +433,10 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task TwoSuppliersOnOneTender_ReleaseFinancialOnlyForPassingBids(bool itemized)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task TwoSuppliersOnOneTender_ReleaseFinancialOnlyForPassingBids(bool itemized, bool tied)
     {
         using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
         using var factory = baseFactory.WithWebHostBuilder(builder =>
@@ -502,6 +503,12 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var (openingOfficer, officerId) = await CreateActorAsync(factory, entityId, RoleNames.BidOpeningOfficer);
         var (scoringOfficer, scoringOfficerId) = await CreateActorAsync(factory, entityId, RoleNames.ScoringOfficer);
         var scoringPath = $"{tenders}/{tender.Id}/official-scoring";
+        var awardPath = $"{tenders}/{tender.Id}/award";
+        var (approver, approverId) = await CreateActorAsync(factory, entityId, RoleNames.AwardApprover);
+        var alphaInbox = $"/api/supplier/organizations/{alpha.Id}/award-notifications";
+        var betaInbox = $"/api/supplier/organizations/{beta.Id}/award-notifications";
+        using var earlyAward = await approver.SendAsync(HttpMethod.Post, awardPath, new AwardRequest(Guid.NewGuid(), "Before scoring"));
+        Assert.Equal(HttpStatusCode.Conflict, earlyAward.StatusCode);
         using var unauthorizedScoring = await publisher.SendAsync(HttpMethod.Post, scoringPath);
         Assert.Equal(HttpStatusCode.Forbidden, unauthorizedScoring.StatusCode);
         using var prematureScoring = await scoringOfficer.SendAsync(HttpMethod.Post, scoringPath);
@@ -601,6 +608,30 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.OK, pass.StatusCode);
         using var partialOpen = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
         Assert.Equal(HttpStatusCode.Conflict, partialOpen.StatusCode);
+        if (tied)
+        {
+            using var secondPass = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview, new { passed = true, qualityScore = 85.25m });
+            Assert.Equal(HttpStatusCode.OK, secondPass.StatusCode);
+            using var released = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
+            Assert.Equal(HttpStatusCode.OK, released.StatusCode);
+            foreach (var id in new[] { alphaReceipt.Id, betaReceipt.Id })
+            {
+                using var recorded = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{id}/evaluation", new { price = 100m });
+                Assert.Equal(HttpStatusCode.OK, recorded.StatusCode);
+            }
+            using var rankedTie = await scoringOfficer.SendAsync(HttpMethod.Post, scoringPath);
+            Assert.Equal(HttpStatusCode.OK, rankedTie.StatusCode);
+            var tiedRun = (await rankedTie.Content.ReadFromJsonAsync<OfficialScores>())!;
+            Assert.Equal(new[] { 1, 1 }, tiedRun.Ranking.Select(row => row.Rank));
+            using var held = await approver.SendAsync(HttpMethod.Post, awardPath, new AwardRequest(tiedRun.Id, "Tied"));
+            Assert.Equal(HttpStatusCode.Conflict, held.StatusCode);
+            using var tieWorkspace = await approver.SendAsync(HttpMethod.Get, awardPath);
+            var tiedAward = (await tieWorkspace.Content.ReadFromJsonAsync<AwardWorkspace>())!;
+            Assert.Null(tiedAward.Candidate);
+            Assert.Null(tiedAward.Decision);
+            Assert.Empty((await ReadTenderPageAsync<AwardNotification>(alpha.Session, alphaInbox)).Items);
+            return;
+        }
         using var fail = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview, new { passed = false, notes = "Missing requirement" });
         Assert.Equal(HttpStatusCode.OK, fail.StatusCode);
         using var forbiddenFinancialRelease = await reviewer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
@@ -663,6 +694,43 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         using var afterScoring = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation",
             new { price = total, notes = "Locked" });
         Assert.Equal(HttpStatusCode.Conflict, afterScoring.StatusCode);
+
+        using var workspace = await approver.SendAsync(HttpMethod.Get, awardPath);
+        Assert.Equal(HttpStatusCode.OK, workspace.StatusCode);
+        var awardWorkspace = (await workspace.Content.ReadFromJsonAsync<AwardWorkspace>())!;
+        Assert.Equal(score.Id, awardWorkspace.Run!.Id);
+        Assert.Equal(alphaReceipt.Id, awardWorkspace.Candidate!.BidId);
+        Assert.Null(awardWorkspace.Decision);
+        var decision = new AwardRequest(score.Id, "Highest-ranked eligible bid");
+        using var unauthorized = await publisher.SendAsync(HttpMethod.Post, awardPath, decision);
+        Assert.Equal(HttpStatusCode.Forbidden, unauthorized.StatusCode);
+        using var supplierCannotAward = await alpha.Session.SendAsync(HttpMethod.Get, awardPath);
+        Assert.Equal(HttpStatusCode.Forbidden, supplierCannotAward.StatusCode);
+        using var stale = await approver.SendAsync(HttpMethod.Post, awardPath, decision with { ScoringRunId = Guid.NewGuid() });
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        Assert.Empty((await ReadTenderPageAsync<AwardNotification>(alpha.Session, alphaInbox)).Items);
+
+        var awardAttempts = await Task.WhenAll(approver.SendAsync(HttpMethod.Post, awardPath, decision),
+            approver.SendAsync(HttpMethod.Post, awardPath, decision));
+        foreach (var response in awardAttempts)
+        {
+            using (response)
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                var award = (await response.Content.ReadFromJsonAsync<AwardDecision>())!;
+                Assert.Equal(alphaReceipt.Id, award.Winner.BidId);
+                Assert.Equal(score.Id, award.ScoringRunId);
+                Assert.Equal(decision.Reason, award.Reason);
+            }
+        }
+        using var differentReason = await approver.SendAsync(HttpMethod.Post, awardPath, decision with { Reason = "Different reason" });
+        Assert.Equal(HttpStatusCode.Conflict, differentReason.StatusCode);
+        var notification = Assert.Single((await ReadTenderPageAsync<AwardNotification>(alpha.Session, alphaInbox)).Items);
+        Assert.Equal(tender.Id, notification.TenderId);
+        Assert.Equal(Arabic.Title, notification.TenderTitleAr);
+        Assert.Empty((await ReadTenderPageAsync<AwardNotification>(beta.Session, betaInbox)).Items);
+        using var crossInbox = await beta.Session.SendAsync(HttpMethod.Get, alphaInbox);
+        Assert.Equal(HttpStatusCode.Forbidden, crossInbox.StatusCode);
         await using (var runtime = CreateDb(fixture.AppConnectionString, tenant))
         {
             var uow = new UnitOfWork(runtime, tenant);
@@ -690,6 +758,9 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             var scoringAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
                 && entry.Action == AuditActions.Entity.OfficialScoringCompleted);
             Assert.Equal(scoringOfficerId, scoringAudit.ActorUserId);
+            var awardedAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
+                && entry.Action == AuditActions.Entity.TenderAwarded);
+            Assert.Equal(approverId, awardedAudit.ActorUserId);
             var openedAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
                 && entry.Action == AuditActions.Entity.TechnicalOpeningReleased);
             Assert.Equal(officerId, openedAudit.ActorUserId);

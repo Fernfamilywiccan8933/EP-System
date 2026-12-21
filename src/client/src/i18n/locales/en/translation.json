@@ -1,4 +1,23 @@
 {
+  "awards": {
+    "heading": "Tender award",
+    "waiting": "Waiting for official scoring.",
+    "loadFailed": "Could not load the award and ranking.",
+    "tied": "The first rank is tied. The award is on hold until a tie-break rule is approved.",
+    "firstRanked": "First-ranked supplier",
+    "winner": "Winning supplier",
+    "date": "Awarded on",
+    "action": "Award tender",
+    "confirm": "Confirm tender award",
+    "confirmText": "The award will be recorded and this supplier will be notified.",
+    "reason": "Award reason",
+    "recorded": "Award recorded.",
+    "failed": "Could not record the award. Try again or reload to check for a saved decision.",
+    "notifications": "Award notifications",
+    "notificationFailed": "Could not load your award notifications.",
+    "won": "Your organization won this tender",
+    "noNotifications": "No award notifications yet."
+  },
   "pricing": {
     "requirements": "Tender items and requirements",
     "requirementsHint": "Define the items suppliers must price. The structured items are the official requirements. An optional PDF can provide more detail.",

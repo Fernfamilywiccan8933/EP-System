@@ -1,4 +1,5 @@
 import { OfficialScoringPanel } from './OfficialScoringPanel'
+import { TenderAwardPanel } from './TenderAwardPanel'
 import { RequirementsSummary } from './TenderRequirements'
 import { SupplierBidPanel } from './SupplierBidPanel'
 import { lazy, Suspense, useCallback, useId, useState, type FormEvent } from 'react'
@@ -67,6 +68,7 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
   const isDraft = tender.status === 'Draft'
   const now = useTenderClock()
   const canPublish = isDraft && hasPermission(Permissions.entityTendersPublish)
+  const canAward = !isDraft && hasPermission(Permissions.entityAwardsDecide)
   const ready = {
     en: translationReady(tender.translations.find((translation) => translation.language === 'en')),
     ar: translationReady(tender.translations.find((translation) => translation.language === 'ar')),
@@ -125,7 +127,9 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
         </Suspense>
       )}
       {!isDraft && hasPermission(Permissions.entityScoringRunOfficial)
-        && <OfficialScoringPanel entityId={entityId} tenderId={tender.id} onRun={() => setScored(true)} />}
+        && <OfficialScoringPanel entityId={entityId} tenderId={tender.id} onRun={() => setScored(true)} showRanking={!canAward} />}
+      {canAward
+        && <TenderAwardPanel key={String(scored)} entityId={entityId} tenderId={tender.id} />}
       {canReviewPublication ? <PublishForm entityId={entityId} tender={tender} now={now}
         onPublished={(result) => { setTender(result); setPublished(true) }} />
         : canPublish && (!ready.en || !ready.ar) ? <p className="tender-hint">{t(tender.canEdit ? 'tenders.bothToPublish' : 'tenders.askDraftEditor')}</p> : null}

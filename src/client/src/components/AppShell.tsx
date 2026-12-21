@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   Activity,
+  Bell,
   Building2,
   Files,
   Handshake,
@@ -33,6 +34,7 @@ const icons: Record<string, LucideIcon> = {
   '/supplier/memberships': Users,
   '/entity/tenders': Files,
   '/supplier/tenders': Files,
+  '/supplier/notifications': Bell,
 }
 
 type Destination = { to: string; navLabel: string }

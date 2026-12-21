@@ -29,6 +29,7 @@ public static class AuditActions
         public const string FinancialOpeningReleased = "entity.bid.financial_opened";
         public const string FinancialDocumentDownloaded = "entity.bid.financial_document_downloaded";
         public const string OfficialScoringCompleted = "entity.tender.official_scoring_completed";
+        public const string TenderAwarded = "entity.tender.awarded";
         public const string FinancialEvaluationRecorded = "entity.bid.financial_evaluated";
         public const string CommitteeMemberAssigned = "entity.committee.member_assigned";
         public const string CommitteeMemberRemoved = "entity.committee.member_removed";
@@ -82,6 +83,7 @@ public static class AuditActions
         Entity.FinancialDocumentDownloaded,
         Entity.FinancialEvaluationRecorded,
         Entity.OfficialScoringCompleted,
+        Entity.TenderAwarded,
         Entity.CommitteeMemberAssigned,
         Entity.CommitteeMemberRemoved,
         Entity.TechnicalOpeningReleased,

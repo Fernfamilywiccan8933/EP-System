@@ -32,6 +32,13 @@ export function workspaceActions(capabilities: CapabilitiesResponse | null) {
       available: supplier && has(Permissions.supplierTendersViewPublished),
     },
     {
+      to: '/supplier/notifications',
+      navLabel: 'awards.notifications',
+      homeLabel: 'awards.notifications',
+      scope: 'supplier',
+      available: supplier && has(Permissions.supplierBidsViewOwn),
+    },
+    {
       to: '/platform/entities',
       navLabel: 'nav.platformEntities',
       homeLabel: 'home.actions.platformEntities',

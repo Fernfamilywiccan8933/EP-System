@@ -77,6 +77,8 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
 
     public DbSet<OfficialScoringRun> OfficialScoringRuns => Set<OfficialScoringRun>();
 
+    public DbSet<TenderAward> TenderAwards => Set<TenderAward>();
+
     public DbSet<BidPriceQuote> BidPriceQuotes => Set<BidPriceQuote>();
 
     public DbSet<Bid> Bids => Set<Bid>();
@@ -112,6 +114,20 @@ public sealed class ApplicationDbContext : IdentityDbContext<ApplicationUser, Id
         modelBuilder.Entity<OfficialScoringRun>().HasKey(run => new { run.GovernmentEntityId, run.TenderId });
         modelBuilder.Entity<OfficialScoringRun>().HasOne<FinancialOpening>().WithOne()
             .HasForeignKey<OfficialScoringRun>(run => new { run.GovernmentEntityId, run.TenderId }).OnDelete(DeleteBehavior.Restrict);
+        modelBuilder.Entity<TenderAward>(builder =>
+        {
+            builder.HasKey(award => new { award.GovernmentEntityId, award.TenderId });
+            builder.Property(award => award.Reason).HasMaxLength(2000);
+            builder.HasIndex(award => new { award.SupplierId, award.AwardedAtUtc, award.TenderId });
+            builder.HasOne<OfficialScoringRun>().WithOne()
+                .HasForeignKey<TenderAward>(award => new { award.GovernmentEntityId, award.TenderId, award.ScoringRunId })
+                .HasPrincipalKey<OfficialScoringRun>(run => new { run.GovernmentEntityId, run.TenderId, run.Id })
+                .OnDelete(DeleteBehavior.Restrict);
+            builder.HasOne<Bid>().WithOne()
+                .HasForeignKey<TenderAward>(award => new { award.GovernmentEntityId, award.TenderId, award.BidId, award.SupplierId })
+                .HasPrincipalKey<Bid>(bid => new { bid.GovernmentEntityId, bid.TenderId, bid.Id, bid.SupplierId })
+                .OnDelete(DeleteBehavior.Restrict);
+        });
         modelBuilder.Entity<BidPriceQuote>().HasKey(quote => new { quote.GovernmentEntityId, quote.TenderId, quote.BidId });
         modelBuilder.Entity<BidPriceQuote>().HasOne<Bid>().WithOne()
             .HasForeignKey<BidPriceQuote>(quote => new { quote.GovernmentEntityId, quote.TenderId, quote.BidId })
