@@ -73,7 +73,7 @@ internal static class Phase1IntegrationSupport
     }
 }
 
-internal sealed class ApiSession(HttpClient client)
+internal sealed class ApiSession(HttpClient client, string? language = null)
 {
     private readonly Dictionary<string, string> _cookies = new(StringComparer.Ordinal);
 
@@ -105,6 +105,10 @@ internal sealed class ApiSession(HttpClient client)
     public async Task<HttpResponseMessage> SendAsync(HttpMethod method, string url, object? body = null, bool bearer = true, bool csrf = false)
     {
         using var request = new HttpRequestMessage(method, url);
+        if (language is not null)
+        {
+            request.Headers.AcceptLanguage.ParseAdd(language);
+        }
         if (body is not null)
         {
             request.Content = JsonContent.Create(body);
