@@ -10,6 +10,8 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 - **Bilingual opening and evaluation.** Committee managers assign reviewers on the published tender. Opening officers release technical envelopes after closing and financial envelopes after technical review. Assigned reviewers enter compliance, quality, and quoted prices.
 
 - **Day 9 itemized pricing and official scoring.** Tender publishers set the quantities, currency, and evaluation weights. Suppliers submit sealed unit prices and scoring officers record an audited ranking after financial review.
+- **Day 10 awards.** Award approvers confirm a unique top-ranked bid. The winning supplier receives an in-app notification.
+- **Day 11 bid advisory.** Reviewers can generate English or Arabic notes from a released bid PDF using the local FastAPI demo provider or Ollama. See the [local advisory setup](src/services/ai-advisory/README.md).
 
 See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [project plan](PROJECT_PLAN.md) for architecture and scope.
 
@@ -20,7 +22,7 @@ See the [14-day delivery plan](14_DAY_DELIVERY_PLAN.md) for milestones and the [
 | Frontend | React, TypeScript, Vite, react-router-dom, i18next (en/ar, RTL) |
 | Backend | ASP.NET Core Web API (.NET 10), Clean Architecture layers |
 | Database | PostgreSQL 17 (Docker for local dev; EF Core + Npgsql) |
-| AI (later) | FastAPI advisory service (placeholder folder only) |
+| AI advisory | FastAPI with a demo provider or local Qwen via Ollama |
 
 ## Repository structure
 
@@ -33,7 +35,7 @@ docs/adr/
 docs/database.md
 src/client/          # React + TypeScript (Vite)
 src/server/          # EProcurement.sln (Domain, Application, Infrastructure, Api)
-src/services/ai-advisory/   # Phase 6 placeholder
+src/services/ai-advisory/   # Local FastAPI bid advisory
 tests/               # Unit + integration tests
 .github/workflows/ci.yml
 ```

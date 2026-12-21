@@ -47,6 +47,47 @@ afterEach(() => {
   localStorage.clear()
 })
 
+it('requests advisory notes for a released envelope and supports a localized retry', async () => {
+  const user = userEvent.setup()
+  const deadline = '2026-01-01T13:00:00Z'
+  const record = `${entityApi}/${tenderId}`
+  const requests: string[] = []
+  renderApp(`/entity/tenders/${tenderId}`, false, (path, init) => {
+    if (path === record) return Response.json({
+      id: tenderId, governmentEntityId: entityId, status: 'Published', submissionDeadlineUtc: deadline,
+      publishedAtUtc: deadline, canEdit: false, translations: [],
+    })
+    if (path === `${record}/opening`) return Response.json({
+      technicalOpenedAtUtc: deadline, financialOpenedAtUtc: null, canReview: true,
+    })
+    if (path === `${record}/opening/technical/bids`) return Response.json({
+      items: [{ id: 'bid', submittedAtUtc: deadline, hasTechnicalDocument: true, evaluation: null }], hasNextPage: false,
+    })
+    if (path === `${record}/opening/technical/bids/bid/advisory` && init?.method === 'POST') {
+      requests.push(new Headers(init.headers).get('Accept-Language') ?? '')
+      return requests.length === 1 ? Response.json({ title: 'AI advisory is unavailable.' }, { status: 503 })
+        : Response.json({ summary: 'ملاحظات للمراجعة', reviewPoints: ['تحقّق من الكميات'], model: 'stub' })
+    }
+    return new Response(null, { status: 404 })
+  })
+
+  const region = within(await screen.findByRole('region', { name: 'AI advisory' }))
+  const button = region.getByRole('button', { name: 'Generate review notes' })
+  expect(button).toHaveAccessibleDescription(expect.stringContaining('official scores'))
+  expect(requests).toEqual([])
+  button.focus()
+  await user.keyboard('{Enter}')
+  expect(await region.findByRole('alert')).toHaveTextContent('AI advisory is unavailable.')
+
+  await user.click(screen.getByRole('button', { name: 'Arabic' }))
+  expect(document.documentElement).toHaveAttribute('dir', 'rtl')
+  await user.click(region.getByRole('button', { name: 'إنشاء ملاحظات المراجعة' }))
+  const notes = await region.findByText('ملاحظات للمراجعة')
+  expect(notes.parentElement).toHaveAttribute('lang', 'ar')
+  expect(region.getByText('وضع تجريبي')).toBeInTheDocument()
+  expect(requests).toEqual(['en', 'ar'])
+})
+
 it('creates, edits and publishes a bilingual tender through the staff screens', async () => {
   const user = userEvent.setup()
   const writes: { method: string; body?: TenderDraftRequest }[] = []

@@ -15,6 +15,7 @@ export type OpeningStatus = {
 export type CommitteeMember = { membershipId: string; email: string }
 export type TechnicalEvaluation = { passed: boolean; qualityScore: number | null; notes: string }
 export type FinancialEvaluation = { price: number; notes: string }
+export type AdvisoryResult = { model: string; summary: string; reviewPoints: string[] }
 type SubmittedBid = { id: string; submittedAtUtc: string }
 export type TechnicalBid = SubmittedBid & { hasTechnicalDocument: boolean; evaluation: TechnicalEvaluation | null }
 export type FinancialBid = SubmittedBid & { hasFinancialDocument: boolean; evaluation: FinancialEvaluation | null; quote?: BidQuote | null }
@@ -35,6 +36,8 @@ export function evaluationApi(entityId: string, tenderId: string) {
       apiFetch<TenderPage<FinancialBid>>(`${opening}/financial/bids?page=${page}`, { signal }),
     download: (type: 'technical' | 'financial', id: string) =>
       apiFetch<Blob>(`${opening}/${type}/bids/${id}/document`, { responseType: 'blob' }),
+    analyze: (type: 'technical' | 'financial', id: string) =>
+      apiFetch<AdvisoryResult>(`${opening}/${type}/bids/${id}/advisory`, { method: 'POST' }),
     saveTechnical: (id: string, evaluation: TechnicalEvaluation) =>
       apiFetch<TechnicalEvaluation>(`${opening}/technical/bids/${id}/evaluation`, { method: 'PUT', body: JSON.stringify(evaluation) }),
     saveFinancial: (id: string, evaluation: { price?: number; notes: string }) =>

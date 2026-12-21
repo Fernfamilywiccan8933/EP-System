@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using EProcurement.Api.Controllers;
 using EProcurement.Application.Auditing;
 using EProcurement.Application.Bids;
 using EProcurement.Application.Rbac;
@@ -32,6 +34,29 @@ namespace EProcurement.IntegrationTests.Phase2;
 [Collection(nameof(PostgreSqlCollection))]
 public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
 {
+    private sealed class AdvisoryRecorder : HttpMessageHandler
+    {
+        public const string Key = "test-key-for-the-local-advisory-service";
+        public List<AdvisoryEvidence> Requests { get; } = [];
+        public HttpStatusCode NextResponse { get; set; } = HttpStatusCode.OK;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var bytes = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
+            var timestamp = Assert.Single(request.Headers.GetValues("X-Advisory-Timestamp"));
+            byte[] signedPayload = [.. Encoding.UTF8.GetBytes(timestamp + "."), .. bytes];
+            var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(Key), signedPayload);
+            Assert.Equal(Convert.ToHexStringLower(expected), Assert.Single(request.Headers.GetValues("X-Advisory-Signature")));
+            Requests.Add(JsonSerializer.Deserialize<AdvisoryEvidence>(bytes, new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
+            var status = NextResponse;
+            NextResponse = HttpStatusCode.OK;
+            return new HttpResponseMessage(status)
+            {
+                Content = JsonContent.Create(new { model = "stub", summary = "Review note", reviewPoints = new[] { "Check the PDF" } }),
+            };
+        }
+    }
+
     private static readonly TenderTranslationInput English = new("en", "Original title", "English description");
     private static readonly TenderTranslationInput Arabic = new("ar", "مناقصة", "وصف المناقصة");
 
@@ -438,10 +463,18 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     [InlineData(false, true)]
     public async Task TwoSuppliersOnOneTender_ReleaseFinancialOnlyForPassingBids(bool itemized, bool tied)
     {
+        using var advisory = new AdvisoryRecorder();
         using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
         using var factory = baseFactory.WithWebHostBuilder(builder =>
-            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
-                new Dictionary<string, string?> { ["BidDocuments:EncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)) })));
+        {
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["BidDocuments:EncryptionKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+                ["Advisory:SigningKey"] = AdvisoryRecorder.Key,
+            }));
+            builder.ConfigureTestServices(services => services.AddHttpClient(BidAdvisoryController.ClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => advisory));
+        });
         var entityId = await CreateEntityAsync(factory);
         var (publisher, _) = await CreateActorAsync(factory, entityId, RoleNames.ProcurementOfficer);
         var tenders = Tenders(entityId);
@@ -540,6 +573,15 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var alphaTechnicalReview = $"{openingPath}/bids/{alphaReceipt.Id}/evaluation";
         var betaTechnicalReview = $"{openingPath}/bids/{betaReceipt.Id}/evaluation";
         var financialPath = $"{tenders}/{tender.Id}/opening/financial";
+        var alphaTechnicalAdvisory = $"{openingPath}/bids/{alphaReceipt.Id}/advisory";
+        var alphaFinancialAdvisory = $"{financialPath}/bids/{alphaReceipt.Id}/advisory";
+        using var sealedAdvisory = await reviewer.SendAsync(HttpMethod.Post, alphaTechnicalAdvisory);
+        using var sealedFinancialAdvisory = await reviewer.SendAsync(HttpMethod.Post, alphaFinancialAdvisory);
+        using var outsiderAdvisory = await outside.SendAsync(HttpMethod.Post, alphaTechnicalAdvisory);
+        Assert.Equal(HttpStatusCode.Conflict, sealedAdvisory.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, sealedFinancialAdvisory.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, outsiderAdvisory.StatusCode);
+        Assert.Empty(advisory.Requests);
         using var prematureEvaluation = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 85 });
         Assert.Equal(HttpStatusCode.Conflict, prematureEvaluation.StatusCode);
         using var sealedDownload = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
@@ -581,6 +623,17 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.OK, downloaded.StatusCode);
         Assert.True(downloaded.Headers.CacheControl?.NoStore);
         Assert.Equal("%PDF-1.7 alpha technical", await downloaded.Content.ReadAsStringAsync());
+        using var technicalNotes = await reviewer.SendAsync(HttpMethod.Post, alphaTechnicalAdvisory);
+        using var stillSealedFinancialNotes = await reviewer.SendAsync(HttpMethod.Post, alphaFinancialAdvisory);
+        using var officerNotes = await openingOfficer.SendAsync(HttpMethod.Post, alphaTechnicalAdvisory);
+        Assert.Equal(HttpStatusCode.OK, technicalNotes.StatusCode);
+        Assert.True(technicalNotes.Headers.CacheControl?.NoStore);
+        Assert.Equal(HttpStatusCode.Conflict, stillSealedFinancialNotes.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, officerNotes.StatusCode);
+        var sentTechnical = Assert.Single(advisory.Requests);
+        Assert.Equal("technical", sentTechnical.Envelope);
+        Assert.Equal("%PDF-1.7 alpha technical", Encoding.UTF8.GetString(sentTechnical.Document));
+        Assert.Contains(English.Description, sentTechnical.Requirements);
         using var noFinancialAccess = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids");
         Assert.Equal(HttpStatusCode.Conflict, noFinancialAccess.StatusCode);
 
@@ -666,6 +719,20 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         using var alphaFinancial = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{alphaReceipt.Id}/document");
         Assert.Equal(HttpStatusCode.OK, alphaFinancial.StatusCode);
         Assert.Equal("%PDF-1.7 alpha financial", await alphaFinancial.Content.ReadAsStringAsync());
+        using var failedBidNotes = await reviewer.SendAsync(HttpMethod.Post, $"{financialPath}/bids/{betaReceipt.Id}/advisory");
+        Assert.Equal(HttpStatusCode.NotFound, failedBidNotes.StatusCode);
+        Assert.Single(advisory.Requests);
+        advisory.NextResponse = HttpStatusCode.ServiceUnavailable;
+        using var unavailableNotes = await reviewer.SendAsync(HttpMethod.Post, alphaFinancialAdvisory);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailableNotes.StatusCode);
+        using var financialNotes = await reviewer.SendAsync(HttpMethod.Post, alphaFinancialAdvisory);
+        Assert.Equal(HttpStatusCode.OK, financialNotes.StatusCode);
+        Assert.Equal(3, advisory.Requests.Count);
+        Assert.All(advisory.Requests.Skip(1), request =>
+        {
+            Assert.Equal("financial", request.Envelope);
+            Assert.Equal("%PDF-1.7 alpha financial", Encoding.UTF8.GetString(request.Document));
+        });
         using var invalidPrice = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation", new { price = -1 });
         Assert.Equal(HttpStatusCode.BadRequest, invalidPrice.StatusCode);
         using var priced = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation",
@@ -731,6 +798,14 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Empty((await ReadTenderPageAsync<AwardNotification>(beta.Session, betaInbox)).Items);
         using var crossInbox = await beta.Session.SendAsync(HttpMethod.Get, alphaInbox);
         Assert.Equal(HttpStatusCode.Forbidden, crossInbox.StatusCode);
+        using var postAwardNotes = await reviewer.SendAsync(HttpMethod.Post, alphaTechnicalAdvisory);
+        Assert.Equal(HttpStatusCode.OK, postAwardNotes.StatusCode);
+        using var finalWorkspace = await approver.SendAsync(HttpMethod.Get, awardPath);
+        var finalAward = (await finalWorkspace.Content.ReadFromJsonAsync<AwardWorkspace>())!;
+        Assert.Equal(score.Id, finalAward.Run!.Id);
+        Assert.Equal(winner, Assert.Single(finalAward.Run.Ranking));
+        Assert.Equal(score.Id, finalAward.Decision!.ScoringRunId);
+        Assert.Equal(decision.Reason, finalAward.Decision.Reason);
         await using (var runtime = CreateDb(fixture.AppConnectionString, tenant))
         {
             var uow = new UnitOfWork(runtime, tenant);
@@ -753,6 +828,9 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, afterRemoval.StatusCode);
         using var financialAfterRemoval = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{alphaReceipt.Id}/document");
         Assert.Equal(HttpStatusCode.Forbidden, financialAfterRemoval.StatusCode);
+        using var advisoryAfterRemoval = await reviewer.SendAsync(HttpMethod.Post, alphaTechnicalAdvisory);
+        Assert.Equal(HttpStatusCode.Forbidden, advisoryAfterRemoval.StatusCode);
+        Assert.Equal(4, advisory.Requests.Count);
         await using (var db = CreateDb(fixture.BootstrapConnectionString))
         {
             var scoringAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
@@ -764,10 +842,15 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             var openedAudit = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")
                 && entry.Action == AuditActions.Entity.TechnicalOpeningReleased);
             Assert.Equal(officerId, openedAudit.ActorUserId);
-            var downloadAudit = await db.AuditLogs.SingleAsync(entry => entry.Action == AuditActions.Entity.TechnicalDocumentDownloaded
-                && entry.ActorUserId == reviewerId);
-            using var metadata = JsonDocument.Parse(downloadAudit.MetadataJson!);
-            Assert.Equal(alphaReceipt.Id, metadata.RootElement.GetProperty("bidId").GetGuid());
+            var technicalAudit = await db.AuditLogs.Where(entry => entry.Action == AuditActions.Entity.TechnicalDocumentDownloaded
+                && entry.ActorUserId == reviewerId).ToListAsync();
+            Assert.Equal(3, technicalAudit.Count);
+            Assert.Equal(2, technicalAudit.Count(entry => entry.MetadataJson!.Contains("\"advisory\"")));
+            foreach (var entry in technicalAudit)
+            {
+                using var metadata = JsonDocument.Parse(entry.MetadataJson!);
+                Assert.Equal(alphaReceipt.Id, metadata.RootElement.GetProperty("bidId").GetGuid());
+            }
             Assert.Single(await db.AuditLogs.Where(entry => entry.ResourceId == tender.Id.ToString("D")
                 && entry.Action == AuditActions.Entity.FinancialOpeningReleased).ToListAsync());
         }

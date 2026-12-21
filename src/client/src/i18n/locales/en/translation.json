@@ -67,6 +67,13 @@
     "incomplete": "Open financial envelopes and confirm every passing bid’s total before scoring.",
     "failed": "Official scoring failed. Try again."
   },
+  "advisory": {
+    "heading": "AI advisory",
+    "disclaimer": "Review suggestions for this released envelope. They do not affect official scores, rankings, or awards.",
+    "generate": "Generate review notes",
+    "demo": "Demo provider",
+    "local": "Local model · Verify these notes against the original document."
+  },
   "evaluation": {
     "heading": "Opening and evaluation",
     "committee": "Tender committee",

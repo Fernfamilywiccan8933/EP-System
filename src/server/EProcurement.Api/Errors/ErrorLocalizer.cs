@@ -17,6 +17,8 @@ public static class ErrorLocalizer
             "csrf" => arabic ? "فشل التحقق من الطلب." : "Request verification failed.",
             "too_many_requests" => arabic ? "طلبات كثيرة. حاول لاحقاً." : "Too many requests.",
             "unauthorized" => arabic ? "غير مصرح." : "Unauthorized.",
+            "advisory_unavailable" => arabic ? "المساعدة بالذكاء الاصطناعي غير متاحة. حاول مرة أخرى لاحقاً." : "AI advisory is unavailable. Try again later.",
+            "advisory_no_text" => arabic ? "تعذّرت قراءة النص من ملف PDF لهذا المغلف." : "The advisory service could not read text from this envelope’s PDF.",
             ErrorCodes.TenderNotDraft => arabic ? "يمكن تعديل المناقصة أو نشرها فقط عندما تكون مسودة." : "Only a draft tender can be edited or published.",
             ErrorCodes.InvitationInvalid => arabic ? "الدعوة غير صالحة أو انتهت صلاحيتها." : "This invitation is invalid or expired.",
             ErrorCodes.InvitationAccountExists => arabic ? "يوجد حساب بهذا البريد الإلكتروني بالفعل." : "An account for this email already exists.",

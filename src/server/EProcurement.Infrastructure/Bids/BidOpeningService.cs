@@ -137,18 +137,42 @@ internal sealed class BidOpeningService(
     public async Task<BidDocumentDownload> DownloadTechnicalAsync(
         Guid entityId, Guid tenderId, Guid bidId, CancellationToken cancellationToken)
     {
-        var actor = await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
-        var document = await (from bid in db.Bids
-                              join file in db.BidDocuments on new { bid.GovernmentEntityId, bid.TenderId, bid.SupplierId }
-                                  equals new { file.GovernmentEntityId, file.TenderId, file.SupplierId }
-                              where bid.GovernmentEntityId == entityId && bid.TenderId == tenderId && bid.Id == bidId
-                                  && file.Envelope == BidEnvelope.Technical
-                              select file).AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+        var (actor, document) = await ReadReleasedDocumentAsync(entityId, tenderId, bidId, BidEnvelope.Technical, cancellationToken);
         return await DownloadAsync(document, bidId, actor, entityId, tenderId, cancellationToken);
     }
 
+    public async Task<AdvisoryEvidence> PrepareAdvisoryAsync(Guid entityId, Guid tenderId, Guid bidId, BidEnvelope envelope,
+        string language, CancellationToken cancellationToken)
+    {
+        var (actor, document) = await ReadReleasedDocumentAsync(entityId, tenderId, bidId, envelope, cancellationToken);
+        var tender = await db.Tenders.AsNoTracking().Where(t => t.GovernmentEntityId == entityId && t.Id == tenderId)
+            .Select(t => new { t.RequirementsJson, Description = t.Translations
+                .Where(translation => translation.Language == language).Select(translation => translation.Description).FirstOrDefault() })
+            .SingleAsync(cancellationToken);
+        var arabic = language == "ar";
+        var items = TenderService.ReadRequirements(tender.RequirementsJson)?.Items.Select(item => FormattableString.Invariant(
+            $"{(arabic ? item.NameAr : item.NameEn)}: {item.Quantity} {(arabic ? item.UnitAr : item.UnitEn)}. {(arabic ? item.DescriptionAr : item.DescriptionEn)}")) ?? [];
+        var requirements = string.Join("\n", items.Prepend(tender.Description ?? ""));
+        var file = await DownloadAsync(document, bidId, actor, entityId, tenderId, cancellationToken, purpose: "advisory");
+        return new AdvisoryEvidence(envelope == BidEnvelope.Technical ? "technical" : "financial", language,
+            file.Content, requirements[..Math.Min(requirements.Length, 6000)]);
+    }
+
+    private async Task<(Guid Actor, BidDocument Document)> ReadReleasedDocumentAsync(Guid entityId, Guid tenderId, Guid bidId,
+        BidEnvelope envelope, CancellationToken cancellationToken)
+    {
+        var financial = envelope == BidEnvelope.Financial;
+        var actor = financial
+            ? await EnableFinancialAccessAsync(entityId, tenderId, cancellationToken)
+            : await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
+        var bids = financial ? PassedBids(entityId, tenderId) : BidFor(entityId, tenderId);
+        var bid = await bids.AsNoTracking().SingleOrDefaultAsync(item => item.Id == bidId, cancellationToken) ?? throw NotFound();
+        var document = await DocumentsFor(bid, envelope).AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+        return (actor, document);
+    }
+
     private async Task<BidDocumentDownload> DownloadAsync(BidDocument document, Guid bidId, Guid actor, Guid entityId,
-        Guid tenderId, CancellationToken cancellationToken)
+        Guid tenderId, CancellationToken cancellationToken, string purpose = "download")
     {
         byte[] content;
         try
@@ -163,7 +187,7 @@ internal sealed class BidOpeningService(
         var technical = document.Envelope == BidEnvelope.Technical;
         var action = technical ? AuditActions.Entity.TechnicalDocumentDownloaded : AuditActions.Entity.FinancialDocumentDownloaded;
         StageAudit(action, nameof(BidDocument), document.Id, actor, entityId,
-            new { tenderId, bidId, documentId = document.Id, envelope = document.Envelope.ToString(), outcome = "allowed" });
+            new { tenderId, bidId, documentId = document.Id, envelope = document.Envelope.ToString(), purpose, outcome = "allowed" });
         await db.SaveChangesAsync(cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
         return new BidDocumentDownload(technical ? "technical.pdf" : "financial.pdf", content);
@@ -331,9 +355,7 @@ internal sealed class BidOpeningService(
 
     public async Task<BidDocumentDownload> DownloadFinancialAsync(Guid entityId, Guid tenderId, Guid bidId, CancellationToken cancellationToken)
     {
-        var actor = await EnableFinancialAccessAsync(entityId, tenderId, cancellationToken);
-        var bid = await PassedBids(entityId, tenderId).SingleOrDefaultAsync(item => item.Id == bidId, cancellationToken) ?? throw NotFound();
-        var document = await DocumentsFor(bid, BidEnvelope.Financial).AsNoTracking().SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
+        var (actor, document) = await ReadReleasedDocumentAsync(entityId, tenderId, bidId, BidEnvelope.Financial, cancellationToken);
         return await DownloadAsync(document, bidId, actor, entityId, tenderId, cancellationToken);
     }
 

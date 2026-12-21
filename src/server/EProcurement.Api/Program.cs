@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.DataProtection;
 using EProcurement.Api;
+using EProcurement.Api.Controllers;
 using EProcurement.Api.Tenancy;
 using EProcurement.Application;
 using EProcurement.Infrastructure;
@@ -10,6 +11,16 @@ builder.Services.AddApplication();
 builder.Services.AddDataProtection().SetApplicationName("EProcurement");
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApi(builder.Configuration, builder.Environment);
+builder.Services.AddHttpClient(BidAdvisoryController.ClientName, client =>
+{
+    client.BaseAddress = new Uri("http://127.0.0.1:8001/");
+    client.Timeout = TimeSpan.FromSeconds(120);
+    client.MaxResponseContentBufferSize = 32 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
+{
+    AllowAutoRedirect = false,
+    UseProxy = false,
+});
 if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddEndpointsApiExplorer();

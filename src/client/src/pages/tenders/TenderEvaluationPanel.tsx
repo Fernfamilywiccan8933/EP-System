@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { evaluationApi, type EvaluationApi, type FinancialBid, type TechnicalBid } from '../../api/evaluationApi'
+import { evaluationApi, type AdvisoryResult, type EvaluationApi, type FinancialBid, type TechnicalBid } from '../../api/evaluationApi'
 import { ApiError } from '../../api/httpClient'
 import { useApiRequest } from '../../api/useApiRequest'
 import { LoadingPanel } from '../../components/LoadingPanel'
@@ -273,7 +273,41 @@ function BidSummary({ bid, api, envelope, available }: {
       }, false)
     }}>{t(`bids.download.${envelope}`)}</button> : <p>{t('evaluation.noFile')}</p>}
     <Feedback {...action} />
+    {available && <EnvelopeAdvisory api={api} envelope={envelope} bidId={bid.id} />}
   </>
+}
+
+function EnvelopeAdvisory({ api, envelope, bidId }: {
+  api: EvaluationApi; envelope: 'technical' | 'financial'; bidId: string
+}) {
+  const { t, i18n } = useTranslation()
+  const id = useId()
+  const action = useEvaluationAction()
+  const [notes, setNotes] = useState<{ result: AdvisoryResult; language: string }>()
+  return <section className="panel bid-panel" aria-labelledby={id}>
+    <h5 id={id}>{t('advisory.heading')}</h5>
+    <p id={`${id}-help`}>{t('advisory.disclaimer')}</p>
+    <button type="button" className="btn btn--secondary" aria-describedby={`${id}-help`} disabled={action.busy}
+      onClick={() => {
+        const language = i18n.resolvedLanguage ?? 'en'
+        void action.run(async () => {
+          setNotes(undefined)
+          setNotes({ result: await api.analyze(envelope, bidId), language })
+        }, false)
+      }}>{t('advisory.generate')}</button>
+    <Feedback {...action} />
+    <div role="status">
+      {notes && <>
+        <p>{t(notes.result.model === 'stub' ? 'advisory.demo' : 'advisory.local')}</p>
+        <div lang={notes.language} dir="auto">
+          <p>{notes.result.summary}</p>
+          <ul>
+            {notes.result.reviewPoints.map((point, index) => <li key={index}>{point}</li>)}
+          </ul>
+        </div>
+      </>}
+    </div>
+  </section>
 }
 
 function Notes({ id, value }: { id: string; value?: string }) {

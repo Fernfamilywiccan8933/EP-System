@@ -20,6 +20,10 @@ node_modules/
 dist/
 *.local
 
+# Python
+.venv/
+__pycache__/
+
 # Logs
 logs/
 *.log
