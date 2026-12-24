@@ -29,14 +29,6 @@ export function RequirementsEditor({ draft, onChange, file, onFile, hasPdf, remo
         <input className="form-field__input" dir="ltr" maxLength={3} placeholder="USD" value={draft.currency}
           onChange={event => onChange({ ...draft, currency: event.currentTarget.value.toUpperCase() })} />
       </label>
-      <label className="form-field">{t('pricing.split')}
-        <select className="form-field__input" value={draft.technicalWeight}
-          onChange={event => onChange({ ...draft, technicalWeight: Number(event.currentTarget.value) })}>
-          {[40, 50, 60, 70].map(weight => <option key={weight} value={weight}>{t('pricing.weight', {
-            technical: number.format(weight), price: number.format(100 - weight),
-          })}</option>)}
-        </select>
-      </label>
     </div>
     {draft.items.map((item, index) => <fieldset key={index} className="tender-fieldset">
       <legend>{t('pricing.line', { number: number.format(index + 1) })}</legend>
@@ -103,9 +95,7 @@ export function RequirementsSummary({ requirements, download }: {
   return <section className="tender-panel" aria-labelledby={heading}>
     <h2 id={heading}>{t('pricing.requirements')}</h2>
     {requirements && <>
-      <p>{t('evaluation.currency')} <bdi>{requirements.currency}</bdi> · {t('pricing.weight', {
-        technical: number.format(requirements.technicalWeight), price: number.format(100 - requirements.technicalWeight),
-      })}</p>
+      <p>{t('evaluation.currency')} <bdi>{requirements.currency}</bdi></p>
       <ol className="pricing-lines">
         {requirements.items.map((item, index) => <li key={index}>
           <strong><bdi>{arabic ? item.nameAr : item.nameEn}</bdi></strong>

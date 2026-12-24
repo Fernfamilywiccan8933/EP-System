@@ -1,18 +1,20 @@
+using EProcurement.Domain.Tenders;
+
 namespace EProcurement.Application.Bids;
 
 public sealed record ScoringInput(Guid BidId, decimal TechnicalScore, decimal Price);
 public sealed record RankedBid(Guid BidId, int Rank, decimal TechnicalScore, decimal Price, decimal PriceScore,
     decimal WeightedTechnical, decimal WeightedPrice, decimal TotalScore);
 public sealed record OfficialScores(Guid Id, DateTimeOffset RunAtUtc, string Algorithm, string Currency,
-    int TechnicalWeight, int PriceWeight, IReadOnlyList<RankedBid> Ranking, IReadOnlyList<Guid> ExcludedBids);
+    decimal TechnicalWeight, decimal PriceWeight, IReadOnlyList<RankedBid> Ranking, IReadOnlyList<Guid> ExcludedBids);
 
 public static class OfficialScoring
 {
     public const string Algorithm = "lowest-price-weighted-v1";
 
-    public static IReadOnlyList<RankedBid> Rank(IReadOnlyList<ScoringInput> inputs, int technicalWeight)
+    public static IReadOnlyList<RankedBid> Rank(IReadOnlyList<ScoringInput> inputs, decimal technicalWeight)
     {
-        if (technicalWeight is not (40 or 50 or 60 or 70) || inputs.Count == 0
+        if (!Tender.IsValidTechnicalWeight(technicalWeight) || inputs.Count == 0
             || inputs.Any(input => input.Price <= 0 || input.TechnicalScore is < 0 or > 100))
             throw new ArgumentException("Scoring requires passing bids, positive prices and a supported weight.");
 

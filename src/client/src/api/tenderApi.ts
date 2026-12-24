@@ -5,7 +5,7 @@ export type TenderItem = {
   descriptionEn?: string | null; descriptionAr?: string | null
 }
 export type TenderRequirements = { currency: string; technicalWeight: number; items: TenderItem[] }
-type RequirementFields = { requirements?: TenderRequirements | null; hasRequirementsPdf?: boolean }
+type RequirementFields = { requirements?: TenderRequirements | null; hasRequirementsPdf?: boolean; technicalWeight?: number }
 
 export type TenderLanguage = 'ar' | 'en'
 export type TenderStatus = 'Draft' | 'Published'
@@ -41,6 +41,7 @@ export type SupplierTender = Omit<SupplierTenderListItem, 'titles'> & Requiremen
 export type TenderDraftRequest = {
   submissionDeadlineUtc?: string; translations?: TenderTranslation[]; requirements?: TenderRequirements
   requireItemizedQuote?: boolean; requirementsPdf?: string; removeRequirementsPdf?: boolean
+  technicalWeight?: number
 }
 
 const entityPath = (entityId: string) => `/api/entities/${entityId}/tenders`

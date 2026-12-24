@@ -2,11 +2,11 @@ import type { TenderItem, TenderRequirements } from '../../api/tenderApi'
 import type { BidQuote } from '../../api/bidApi'
 
 export type DraftItem = Omit<TenderItem, 'quantity'> & { quantity: string }
-export type DraftRequirements = { currency: string; technicalWeight: number; items: DraftItem[] }
+export type DraftRequirements = { currency: string; items: DraftItem[] }
 
 export function initialRequirements(requirements?: TenderRequirements | null): DraftRequirements {
   return {
-    currency: requirements?.currency ?? '', technicalWeight: requirements?.technicalWeight ?? 60,
+    currency: requirements?.currency ?? '',
     items: requirements?.items.map(item => ({ ...item, quantity: String(item.quantity) })) ?? [],
   }
 }
@@ -14,6 +14,18 @@ export function initialRequirements(requirements?: TenderRequirements | null): D
 export function normalizeDecimalInput(value: string) {
   return value.replace(/[٠-٩]/g, digit => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
     .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit))).replaceAll('٫', '.')
+}
+
+export function weightInHundredths(value: string): number | undefined {
+  const normalized = normalizeDecimalInput(value.trim())
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(normalized)) return
+  const hundredths = Math.round(Number(normalized) * 100)
+  return hundredths <= 10_000 ? hundredths : undefined
+}
+
+export function formattedWeights(technical: number, locale: string) {
+  const format = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
+  return { technical: format.format(technical), price: format.format(100 - technical) }
 }
 
 export function previewQuote(requirements: TenderRequirements, unitPrices: string[]): BidQuote | undefined {

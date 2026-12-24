@@ -104,6 +104,7 @@ it('creates, edits and publishes a bilingual tender through the staff screens', 
       const body = JSON.parse(String(init?.body)) as TenderDraftRequest
       writes.push({ method, body })
       tender = { ...tender, submissionDeadlineUtc: body.submissionDeadlineUtc ?? tender.submissionDeadlineUtc,
+        technicalWeight: body.technicalWeight ?? tender.technicalWeight,
         translations: [...tender.translations, ...(body.translations ?? [])] }
       return Response.json(tender, { status: method === 'POST' ? 201 : 200 })
     }
@@ -138,6 +139,16 @@ it('creates, edits and publishes a bilingual tender through the staff screens', 
   await user.type(englishDescription, 'Supply tables')
   await user.click(screen.getByRole('button', { name: 'In 2 hours' }))
   expect(readiness.getAllByText('Ready')).toHaveLength(2)
+  const technicalWeight = screen.getByLabelText('Technical weight (%)')
+  const financialWeight = screen.getByLabelText('Financial weight (%)')
+  expect(technicalWeight).toHaveValue('60')
+  expect(financialWeight).toHaveValue('40')
+  fireEvent.change(technicalWeight, { target: { value: '72.25' } })
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  expect(technicalWeight).toHaveFocus()
+  expect(financialWeight).toHaveAccessibleDescription(expect.stringContaining('must add up to 100%'))
+  expect(writes).toHaveLength(0)
+  fireEvent.change(financialWeight, { target: { value: '٢٧٫٧٥' } })
   await user.click(screen.getByRole('button', { name: 'Save draft' }))
   expect(await screen.findByText('Add English and Arabic content before publishing.')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: 'Publish tender' })).not.toBeInTheDocument()
@@ -149,6 +160,7 @@ it('creates, edits and publishes a bilingual tender through the staff screens', 
   await waitFor(() => expect(arabicTitle).toHaveFocus())
   expect(arabicTitle).toHaveAttribute('dir', 'rtl')
   expect(screen.getByLabelText('العنوان (بالإنجليزية)')).toHaveValue('School equipment')
+  expect(screen.getByLabelText('وزن التقييم المالي (%)')).toHaveValue('27.75')
   await user.type(arabicTitle, 'معدات مدرسية')
   await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
   const arabicDescription = screen.getByLabelText('الوصف (بالعربية)')
@@ -168,6 +180,7 @@ it('creates, edits and publishes a bilingual tender through the staff screens', 
   const englishReview = within(screen.getByRole('form', { name: 'Review publication' }))
   expect(englishReview.getByText('Active organization')).toBeInTheDocument()
   expect(englishReview.getByText('Education Department')).toBeInTheDocument()
+  expect(englishReview.getByText('Technical 72.25% · Price 27.75%')).toBeInTheDocument()
   expect(englishReview.getByRole('button', { name: 'Publish tender' })).toHaveAccessibleDescription(expect.stringContaining('locks the draft for editing'))
   await user.click(screen.getByRole('button', { name: 'Arabic' }))
 
@@ -188,6 +201,7 @@ it('creates, edits and publishes a bilingual tender through the staff screens', 
   expect(await screen.findByText('تم نشر المناقصة.')).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'تعديل المسودة' })).not.toBeInTheDocument()
   expect(writes[0].body?.submissionDeadlineUtc).toMatch(/Z$/)
+  expect(writes[0].body?.technicalWeight).toBe(72.25)
   expect(writes.map((write) => write.method)).toEqual(['POST', 'PATCH', 'POST'])
   expect(writes[1].body).toEqual({ translations: [{ language: 'ar', title: 'معدات مدرسية', description: 'توريد طاولات' }] })
   expect(writes[2].body).toEqual({ submissionDeadlineUtc: confirmedDeadline })

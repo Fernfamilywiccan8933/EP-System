@@ -23,6 +23,7 @@ public sealed class TenderConfiguration : IEntityTypeConfiguration<Tender>
         builder.HasKey(tender => tender.Id);
         builder.Property(tender => tender.Id).ValueGeneratedNever();
         builder.Property(tender => tender.Status).HasConversion<string>().HasMaxLength(32).IsRequired();
+        builder.Property(tender => tender.TechnicalWeight).HasPrecision(5, 2);
 
         builder.HasOne<GovernmentEntity>()
             .WithMany()

@@ -1,11 +1,12 @@
 using EProcurement.Application.Common;
+using EProcurement.Domain.Tenders;
 
 namespace EProcurement.Application.Tenders;
 
 public sealed record TenderItem(string NameEn, string NameAr, decimal Quantity, string UnitEn, string UnitAr,
     string? DescriptionEn, string? DescriptionAr);
 
-public sealed record TenderRequirements(string Currency, int TechnicalWeight, IReadOnlyList<TenderItem> Items)
+public sealed record TenderRequirements(string Currency, decimal TechnicalWeight, IReadOnlyList<TenderItem> Items)
 {
     public const int MaximumPdfBytes = 5 * 1024 * 1024;
 
@@ -15,8 +16,10 @@ public sealed record TenderRequirements(string Currency, int TechnicalWeight, IR
     public TenderRequirements Validate()
     {
         var currency = Currency?.Trim().ToUpperInvariant();
-        if (!ValidCurrency(currency) || TechnicalWeight is not (40 or 50 or 60 or 70) || Items is not { Count: > 0 and <= 100 })
-            throw Invalid("Set a three-letter currency code, an allowed scoring split and 1 to 100 items.");
+        if (!Tender.IsValidTechnicalWeight(TechnicalWeight))
+            throw Invalid("Enter a technical percentage from 0 to 100 with at most two decimal places.");
+        if (!ValidCurrency(currency) || Items is not { Count: > 0 and <= 100 })
+            throw Invalid("Set a three-letter currency code and 1 to 100 items.");
 
         if (Items.Any(item => item is null || !ValidText(item.NameEn, 200) || !ValidText(item.NameAr, 200)
             || !ValidText(item.UnitEn, 40) || !ValidText(item.UnitAr, 40) || item.DescriptionEn?.Length > 2000

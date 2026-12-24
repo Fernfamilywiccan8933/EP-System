@@ -121,7 +121,8 @@ public sealed class TenderService(
         var actorId = RequireActor(governmentEntityId);
         await AuthService.EnsureValidAsync(validator, draft, cancellationToken);
         if (draft.SubmissionDeadlineUtc is null && draft.Translations is not { Count: > 0 }
-            && draft.Requirements is null && draft.RequirementsPdf is null && !draft.RemoveRequirementsPdf && !draft.RequireItemizedQuote)
+            && draft.Requirements is null && draft.RequirementsPdf is null && !draft.RemoveRequirementsPdf
+            && !draft.RequireItemizedQuote && draft.TechnicalWeight is null)
         {
             throw InvalidField(nameof(draft.Translations), "Provide a translation or a new submission deadline.");
         }
@@ -187,12 +188,22 @@ public sealed class TenderService(
             throw TenderRequirements.Invalid("Upload a PDF no larger than 5 MiB or remove the current PDF.");
 
         var requirements = draft.Requirements?.Validate();
+        if (draft.TechnicalWeight is { } weight && !Tender.IsValidTechnicalWeight(weight))
+            throw InvalidField(nameof(draft.TechnicalWeight), "Enter a technical percentage from 0 to 100 with at most two decimal places.");
+        if ((draft.TechnicalWeight ?? requirements?.TechnicalWeight) is { } selectedWeight)
+            tender.SetTechnicalWeight(selectedWeight);
         tender.SetRequirements(draft.RequireItemizedQuote, requirements is null ? null : JsonSerializer.Serialize(requirements),
             pdf, draft.RemoveRequirementsPdf);
     }
 
     internal static TenderRequirements? ReadRequirements(string? json) =>
         json is null ? null : JsonSerializer.Deserialize<TenderRequirements>(json);
+
+    internal static decimal ReadTechnicalWeight(decimal? technicalWeight, TenderRequirements? requirements) =>
+        technicalWeight ?? requirements?.TechnicalWeight ?? Tender.DefaultTechnicalWeight;
+
+    internal static TenderRequirements? WithTechnicalWeight(TenderRequirements? requirements, decimal technicalWeight) =>
+        requirements is null ? null : requirements with { TechnicalWeight = technicalWeight };
 
     private IQueryable<Guid> CommitteeTenders(Guid actorId, Guid entityId) =>
         from member in db.TenderCommitteeMembers
@@ -247,11 +258,16 @@ public sealed class TenderService(
         }
     }
 
-    private static TenderResponse Map(Tender tender, bool canEdit) => new(
-        tender.Id, tender.GovernmentEntityId, tender.Status.ToString(), tender.CreatedAtUtc, tender.SubmissionDeadlineUtc,
-        tender.PublishedAtUtc, tender.Translations.OrderBy(item => item.Language, StringComparer.Ordinal)
-            .Select(item => new TenderTranslationInput(item.Language, item.Title, item.Description)).ToArray(), canEdit,
-        ReadRequirements(tender.RequirementsJson), tender.RequirementsPdf is not null, tender.RequiresItemizedQuote);
+    private static TenderResponse Map(Tender tender, bool canEdit)
+    {
+        var requirements = ReadRequirements(tender.RequirementsJson);
+        var weight = ReadTechnicalWeight(tender.TechnicalWeight, requirements);
+        return new TenderResponse(
+            tender.Id, tender.GovernmentEntityId, tender.Status.ToString(), tender.CreatedAtUtc, tender.SubmissionDeadlineUtc,
+            tender.PublishedAtUtc, tender.Translations.OrderBy(item => item.Language, StringComparer.Ordinal)
+                .Select(item => new TenderTranslationInput(item.Language, item.Title, item.Description)).ToArray(), canEdit,
+            WithTechnicalWeight(requirements, weight), tender.RequirementsPdf is not null, tender.RequiresItemizedQuote, weight);
+    }
 
     private static AppException NotFound() => new(404, ErrorCodes.NotFound, "Resource was not found.");
 

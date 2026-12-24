@@ -27,12 +27,13 @@ public sealed record PublishedTenderFilter(
 public sealed record PublishedTenderResponse(
     Guid Id, string EntityNameEn, string EntityNameAr, DateTimeOffset SubmissionDeadlineUtc,
     DateTimeOffset PublishedAtUtc, IReadOnlyList<TenderTranslationInput> Translations,
-    TenderRequirements? Requirements = null, bool HasRequirementsPdf = false);
+    TenderRequirements? Requirements = null, bool HasRequirementsPdf = false, decimal TechnicalWeight = Tender.DefaultTechnicalWeight);
 
 public sealed record TenderDraftRequest(
     DateTimeOffset? SubmissionDeadlineUtc,
     IReadOnlyList<TenderTranslationInput>? Translations, TenderRequirements? Requirements = null,
-    bool RequireItemizedQuote = false, byte[]? RequirementsPdf = null, bool RemoveRequirementsPdf = false);
+    bool RequireItemizedQuote = false, byte[]? RequirementsPdf = null, bool RemoveRequirementsPdf = false,
+    decimal? TechnicalWeight = null);
 
 public sealed record PublishTenderRequest(DateTimeOffset? SubmissionDeadlineUtc);
 
@@ -44,7 +45,8 @@ public sealed record TenderResponse(
     DateTimeOffset SubmissionDeadlineUtc,
     DateTimeOffset? PublishedAtUtc,
     IReadOnlyList<TenderTranslationInput> Translations,
-    bool CanEdit, TenderRequirements? Requirements = null, bool HasRequirementsPdf = false, bool RequiresItemizedQuote = false);
+    bool CanEdit, TenderRequirements? Requirements = null, bool HasRequirementsPdf = false, bool RequiresItemizedQuote = false,
+    decimal TechnicalWeight = Tender.DefaultTechnicalWeight);
 
 public interface ITenderService
 {

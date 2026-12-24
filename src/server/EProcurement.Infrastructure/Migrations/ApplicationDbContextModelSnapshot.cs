@@ -1275,6 +1275,10 @@ namespace EProcurement.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("SubmissionDeadlineUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("TechnicalWeight")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
                     b.HasKey("Id");
 
                     b.ToTable("Tenders", null, t =>

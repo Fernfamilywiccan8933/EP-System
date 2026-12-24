@@ -18,6 +18,7 @@ import { DeadlineField, SupplierTenderStatus, TenderDate, TenderError, TenderRea
 import { direction, languageFor, localDateInput, translated, validFutureDeadline } from './tenderPresentation'
 import { tenderApiFieldErrors, translationReady } from './tenderValidation'
 import { useTenderClock } from './useTenderClock'
+import { formattedWeights } from './tenderPricing'
 import { useTenderFieldFeedback } from './useTenderFieldFeedback'
 
 const TenderEvaluationPanel = lazy(async () => ({
@@ -119,6 +120,7 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
       </div>
       <RequirementsSummary requirements={tender.requirements} download={tender.hasRequirementsPdf
         ? () => downloadRequirements('entity', entityId, tender.id) : undefined} />
+      {!canReviewPublication && <TenderWeights technical={tender.technicalWeight ?? tender.requirements?.technicalWeight ?? 60} />}
       {missingItems && isDraft && <p className="tender-hint">{t('pricing.itemsBeforePublication')}</p>}
       {!isDraft && (
         <Suspense fallback={<LoadingPanel />}>
@@ -194,6 +196,9 @@ function PublishForm({ entityId, tender, now, onPublished }: {
           <dd>{deadlineForReview ? <TenderDate value={deadlineForReview} /> : t('tenders.readiness.incomplete')}</dd>
         </div>
         <div><dt>{t('tenders.reviewTimeZone')}</dt><dd><bdi>{timeZone}</bdi></dd></div>
+        <div><dt>{t('pricing.split')}</dt>
+          <dd><TenderWeights technical={tender.technicalWeight ?? tender.requirements?.technicalWeight ?? 60} /></dd>
+        </div>
       </dl>
       <p id={lockMessageId} className="tender-hint">{t('tenders.publishHint')}</p>
       {error ? <TenderError error={error} action="publishFailed" /> : null}
@@ -254,10 +259,16 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
       </div>
       <RequirementsSummary requirements={tender.requirements} download={tender.hasRequirementsPdf
         ? () => downloadRequirements('supplier', supplierId, tender.id) : undefined} />
+      <TenderWeights technical={tender.technicalWeight ?? tender.requirements?.technicalWeight ?? 60} />
       {hasPermission(Permissions.supplierBidsViewOwn) && <SupplierBidPanel supplierId={supplierId} tenderId={tenderId}
         deadline={tender.submissionDeadlineUtc} now={now} requirements={tender.requirements} canSubmit={hasPermission(Permissions.supplierBidsSubmit)} />}
     </section>
   )
+}
+
+function TenderWeights({ technical }: { technical: number }) {
+  const { t, i18n } = useTranslation()
+  return <span>{t('pricing.weight', formattedWeights(technical, i18n.language))}</span>
 }
 
 function TenderDates({ deadline, published, supplierTime }: { deadline: string; published: string | null; supplierTime?: number }) {

@@ -11,12 +11,15 @@ public sealed class OfficialScoringTests
     [InlineData(50, 75)]
     [InlineData(60, 70)]
     [InlineData(70, 65)]
-    public void Rank_UsesLowestEligiblePriceAndSelectedWeights(int technicalWeight, int expected)
+    [InlineData(25, 87.5)]
+    [InlineData(0, 100)]
+    [InlineData(100, 50)]
+    public void Rank_UsesLowestEligiblePriceAndSelectedWeights(int technicalWeight, double expected)
     {
         var low = Guid.NewGuid();
         var high = Guid.NewGuid();
         var scores = OfficialScoring.Rank([new(low, 50, 10), new(high, 100, 20)], technicalWeight);
-        Assert.Equal(expected, scores.Single(row => row.BidId == low).TotalScore);
+        Assert.Equal((decimal)expected, scores.Single(row => row.BidId == low).TotalScore);
         Assert.Equal(50m, scores.Single(row => row.BidId == high).PriceScore);
     }
 

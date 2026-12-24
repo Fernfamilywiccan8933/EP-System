@@ -32,6 +32,20 @@ public sealed class Tender : ITenantEntity
     public string? RequirementsJson { get; private set; }
     public bool RequiresItemizedQuote { get; private set; }
     public byte[]? RequirementsPdf { get; private set; }
+    public decimal? TechnicalWeight { get; private set; }
+
+    public const decimal DefaultTechnicalWeight = 60m;
+
+    public static bool IsValidTechnicalWeight(decimal weight) =>
+        weight is >= 0m and <= 100m && decimal.Round(weight, 2) == weight;
+
+    public void SetTechnicalWeight(decimal weight)
+    {
+        EnsureDraft();
+        if (!IsValidTechnicalWeight(weight))
+            throw new ArgumentOutOfRangeException(nameof(weight));
+        TechnicalWeight = weight;
+    }
 
     public void SetRequirements(bool requireItems, string? requirements, byte[]? pdf, bool removePdf)
     {

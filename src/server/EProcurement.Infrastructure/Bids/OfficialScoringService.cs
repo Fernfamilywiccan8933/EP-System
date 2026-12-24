@@ -46,7 +46,8 @@ internal sealed class OfficialScoringService(ApplicationDbContext db, ITenantCon
         if (passed.Length == 0 || passed.Any(row => row.QualityScore is null || !financial.ContainsKey(row.BidId)))
             throw Incomplete();
 
-        var technicalWeight = TenderService.ReadRequirements(tender.RequirementsJson)?.TechnicalWeight ?? 60;
+        var technicalWeight = tender.TechnicalWeight ??
+            TenderService.ReadTechnicalWeight(null, TenderService.ReadRequirements(tender.RequirementsJson));
         var ranking = OfficialScoring.Rank(passed.Select(row =>
             new ScoringInput(row.BidId, row.QualityScore!.Value, financial[row.BidId])).ToArray(), technicalWeight);
         var now = clock.GetUtcNow();

@@ -10,7 +10,7 @@ import { direction, languageFor, localDateInput, validFutureDeadline } from './t
 import { maxTenderTitleLength, tenderApiFieldErrors, tenderLanguages, translationReady, validateDraftText,
   type DraftText, type TranslationText } from './tenderValidation'
 import { RequirementsEditor } from './TenderRequirements'
-import { initialRequirements } from './tenderPricing'
+import { initialRequirements, weightInHundredths } from './tenderPricing'
 import { maxEnvelopeBytes } from '../../api/bidApi'
 import { useTenderClock } from './useTenderClock'
 import { useTenderFieldFeedback } from './useTenderFieldFeedback'
@@ -37,11 +37,17 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
   const [text, setText] = useState(() => initialText(tender))
   const [deadline, setDeadline] = useState(originalDeadline)
   const [requirements, setRequirements] = useState(() => initialRequirements(tender?.requirements))
+  const originalWeight = tender?.technicalWeight ?? tender?.requirements?.technicalWeight ?? 60
+  const originalFinancialWeight = String(Math.round((100 - originalWeight) * 100) / 100)
+  const [technical, setTechnical] = useState(String(originalWeight))
+  const [financial, setFinancial] = useState(originalFinancialWeight)
+  const [weightError, setWeightError] = useState<'range' | 'total'>()
   const [pdf, setPdf] = useState<File>()
   const [removePdf, setRemovePdf] = useState(false)
   const [requirementsError, setRequirementsError] = useState(false)
   const requirementsChanged = JSON.stringify(requirements) !== JSON.stringify(initialRequirements(tender?.requirements))
-  const procurementChanged = requirementsChanged || Boolean(pdf) || removePdf
+  const weightsChanged = technical !== String(originalWeight) || financial !== originalFinancialWeight
+  const procurementChanged = requirementsChanged || weightsChanged || Boolean(pdf) || removePdf
   const [saving, setSaving] = useState(false)
   const [unchanged, setUnchanged] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -120,6 +126,15 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
     if (deadlineChanged && !submissionDeadlineUtc) invalid.deadline = 'futureDeadline'
     showErrors(invalid)
     if (Object.keys(invalid).length) return
+    const technicalWeight = weightInHundredths(technical)
+    const financialWeight = weightInHundredths(financial)
+    if (technicalWeight === undefined || financialWeight === undefined || technicalWeight + financialWeight !== 10_000) {
+      setWeightError(technicalWeight === undefined || financialWeight === undefined ? 'range' : 'total')
+      form.current?.querySelector<HTMLInputElement>(
+        technicalWeight !== undefined && financialWeight === undefined ? '[name="financialWeight"]' : '[name="technicalWeight"]',
+      )?.focus()
+      return
+    }
     const invalidRequirements = (requirementsChanged && (!/^[A-Z]{3}$/.test(requirements.currency)
       || !requirements.items.length || requirements.items.some(item => !item.nameEn.trim() || !item.nameAr.trim()
         || !item.unitEn.trim() || !item.unitAr.trim() || !/^\d+(\.\d{1,3})?$/.test(item.quantity)
@@ -146,7 +161,8 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
       const draft = {
         submissionDeadlineUtc, translations: translations.length ? translations : undefined,
         requireItemizedQuote: !tender || undefined,
-        requirements: requirementsChanged ? { ...requirements,
+        technicalWeight: weightsChanged ? technicalWeight / 100 : undefined,
+        requirements: requirementsChanged ? { ...requirements, technicalWeight: technicalWeight / 100,
           items: requirements.items.map(item => ({ ...item, quantity: Number(item.quantity) })),
         } : undefined,
         requirementsPdf, removeRequirementsPdf: removePdf || undefined,
@@ -195,6 +211,27 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
               })}
             </fieldset>
           ))}
+          <fieldset className="tender-fieldset" disabled={saving}>
+            <legend>{t('pricing.split')}</legend>
+            <p id={`${formId}-weight-hint`}>{t('pricing.weightHint')}</p>
+            <div className="form-grid">
+              {([
+                ['technicalWeight', technical, setTechnical],
+                ['financialWeight', financial, setFinancial],
+              ] as const).map(([name, value, setValue]) => {
+                const invalid = weightError === 'total' || (weightError === 'range' && weightInHundredths(value) === undefined)
+                return <label className="form-field" key={name}>{t(`pricing.${name}`)}
+                  <input className="form-field__input" name={name} dir="ltr" inputMode="decimal" value={value}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={`${formId}-weight-hint${invalid ? ` ${formId}-weight-error` : ''}`}
+                    onChange={event => { setValue(event.currentTarget.value); setWeightError(undefined); setUnchanged(false) }} />
+                </label>
+              })}
+            </div>
+            {weightError && <p className="form-card__error" id={`${formId}-weight-error`} role="alert">
+              {t(weightError === 'range' ? 'pricing.weightRange' : 'pricing.weightTotal')}
+            </p>}
+          </fieldset>
           <div data-pricing-editor>
             <RequirementsEditor draft={requirements} onChange={value => { setRequirements(value); setRequirementsError(false) }}
               file={pdf} onFile={value => { setPdf(value); setRemovePdf(false); setRequirementsError(false) }}
