@@ -15,8 +15,6 @@ import {
   fetchSupplierMemberships,
   loginRequest,
   logoutRequest,
-  switchEntityContext,
-  switchSupplierContext,
 } from '../api/authApi'
 import { refreshAccessToken, setAccessToken } from '../api/httpClient'
 import type {
@@ -37,10 +35,7 @@ type AuthContextValue = {
   login: (email: string, password: string) => Promise<void>
   logout: () => Promise<void>
   reloadSession: () => Promise<void>
-  switchEntity: (governmentEntityId: string) => Promise<void>
-  switchSupplier: (supplierId: string) => Promise<void>
   hasPermission: (permission: string) => boolean
-  needsContextSelection: boolean
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null)
@@ -143,39 +138,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearSession('signedOut')
   }, [clearSession])
 
-  const switchEntity = useCallback(
-    async (governmentEntityId: string) => {
-      await switchEntityContext(governmentEntityId)
-      await reloadSession()
-    },
-    [reloadSession],
-  )
-
-  const switchSupplier = useCallback(
-    async (supplierId: string) => {
-      await switchSupplierContext(supplierId)
-      await reloadSession()
-    },
-    [reloadSession],
-  )
-
   const hasPermission = useCallback(
     (permission: string) => capabilities?.permissions.includes(permission) ?? false,
     [capabilities],
   )
-
-  const needsContextSelection = useMemo(() => {
-    if (status !== 'authenticated' || !user) {
-      return false
-    }
-
-    const hasMemberships =
-      entityMemberships.length > 0 || supplierMemberships.length > 0
-    const missingContext =
-      !user.activeGovernmentEntityId && !user.supplierOrganizationId
-
-    return hasMemberships && missingContext
-  }, [entityMemberships.length, status, supplierMemberships.length, user])
 
   const value = useMemo<AuthContextValue>(
     () => ({
@@ -187,10 +153,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       reloadSession,
-      switchEntity,
-      switchSupplier,
       hasPermission,
-      needsContextSelection,
     }),
     [
       capabilities,
@@ -198,12 +161,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       hasPermission,
       login,
       logout,
-      needsContextSelection,
       reloadSession,
       status,
       supplierMemberships,
-      switchEntity,
-      switchSupplier,
       user,
     ],
   )

@@ -22,7 +22,8 @@ public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
     var supplierA = Guid.NewGuid();
     var supplierB = Guid.NewGuid();
     await SeedSupplierWithAdminAsync(supplierA, adminId);
-    await SeedSupplierWithAdminAsync(supplierB, await Phase1IntegrationSupport.CreateUserAsync(fixture, NewEmail()));
+    var otherAdminEmail = NewEmail();
+    await SeedSupplierWithAdminAsync(supplierB, await Phase1IntegrationSupport.CreateUserAsync(fixture, otherAdminEmail));
 
     var client = await Phase1IntegrationSupport.CreateSessionAsync(fixture);
     await client.LoginAsync(adminEmail);
@@ -42,6 +43,24 @@ public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
       new { email = memberEmail, roles = new[] { RoleNames.SupplierUser } });
     Assert.Equal(HttpStatusCode.Created, created.StatusCode);
     Assert.True(await AuditExistsAsync(AuditActions.Supplier.MembershipCreated));
+
+    var otherAdmin = await Phase1IntegrationSupport.CreateSessionAsync(fixture);
+    await otherAdmin.LoginAsync(otherAdminEmail);
+    using var otherSupplier = await otherAdmin.SendAsync(
+      HttpMethod.Post, $"/api/supplier/organizations/{supplierB}/memberships",
+      new { email = memberEmail, roles = new[] { RoleNames.SupplierUser } });
+    Assert.Equal(HttpStatusCode.Conflict, otherSupplier.StatusCode);
+
+    var entityAdminEmail = NewEmail();
+    var entityAdminId = await Phase1IntegrationSupport.CreateUserAsync(fixture, entityAdminEmail);
+    var entityId = await SeedEntityAsync();
+    await SeedEntityMembershipAsync(entityAdminId, entityId, RoleNames.EntityAdministrator);
+    var entityAdmin = await Phase1IntegrationSupport.CreateSessionAsync(fixture);
+    await entityAdmin.LoginAsync(entityAdminEmail);
+    using var governmentMembership = await entityAdmin.SendAsync(
+      HttpMethod.Post, $"/api/entities/{entityId}/memberships",
+      new { email = memberEmail, roles = new[] { RoleNames.TenderCreator } });
+    Assert.Equal(HttpStatusCode.Conflict, governmentMembership.StatusCode);
 
     var cross = await client.SendAsync(HttpMethod.Get, $"/api/supplier/organizations/{supplierB}/memberships");
     Assert.Equal(HttpStatusCode.Forbidden, cross.StatusCode);

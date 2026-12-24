@@ -79,9 +79,6 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
 
         var client = await CreateSessionAsync();
         Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync(email)).StatusCode);
-        var switched = await client.SendAsync(HttpMethod.Post, "/api/auth/context/entity", new { governmentEntityId = entity });
-        Assert.Equal(HttpStatusCode.OK, switched.StatusCode);
-        await client.ReadTokenAsync(switched);
 
         var before = await client.SendAsync(HttpMethod.Get, "/api/me/capabilities");
         var beforeCaps = await before.Content.ReadFromJsonAsync<CapabilitiesBody>(JsonOptions);
@@ -452,12 +449,10 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
 
         var client = await CreateSessionAsync();
         Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync(email)).StatusCode);
-        var switched = await client.SendAsync(HttpMethod.Post, "/api/auth/context/supplier", new { supplierId });
-        Assert.Equal(HttpStatusCode.OK, switched.StatusCode);
-        await client.ReadTokenAsync(switched);
         var before = await client.SendAsync(HttpMethod.Get, "/api/me/capabilities");
         var beforeCaps = await before.Content.ReadFromJsonAsync<CapabilitiesBody>(JsonOptions);
         Assert.NotNull(beforeCaps);
+        Assert.Equal(supplierId, beforeCaps.SupplierOrganizationId);
         Assert.DoesNotContain(PermissionNames.SupplierBidsSubmit, beforeCaps.Permissions);
 
         await ExecuteSuperAsync(

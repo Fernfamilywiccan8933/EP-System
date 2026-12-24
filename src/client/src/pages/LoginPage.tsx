@@ -7,11 +7,11 @@ import { ApiError } from '../api/httpClient'
 import { useAuth } from '../auth/AuthContext'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { LoadingPanel } from '../components/LoadingPanel'
-import { destinationLink, isOrganizationPicker, returnDestination } from '../routes/returnDestination'
+import { returnDestination } from '../routes/returnDestination'
 
 export function LoginPage() {
   const { t } = useTranslation()
-  const { status, login, needsContextSelection } = useAuth()
+  const { status, login } = useAuth()
   const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -24,9 +24,6 @@ export function LoginPage() {
 
   if (status === 'authenticated') {
     const destination = returnDestination(location.search)
-    if (needsContextSelection && destination && destination.pathname !== '/' && !isOrganizationPicker(destination.pathname)) {
-      return <Navigate to={destinationLink('/context', destination)} replace />
-    }
     return <Navigate to={destination ?? '/'} replace />
   }
 

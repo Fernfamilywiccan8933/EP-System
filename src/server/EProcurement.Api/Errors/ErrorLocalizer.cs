@@ -13,6 +13,7 @@ public static class ErrorLocalizer
             "access_denied" => arabic ? "تم رفض الوصول." : "Access denied.",
             "not_found" => arabic ? "المورد غير موجود." : "Resource was not found.",
             "conflict" => arabic ? "يتعارض الطلب مع بيانات موجودة." : "A conflicting record already exists.",
+            "organization_membership_exists" => arabic ? "هذا الحساب مرتبط بجهة عمل بالفعل." : "This account already belongs to an organization.",
             "validation" => arabic ? "البيانات المرسلة غير صالحة." : "Validation failed.",
             "csrf" => arabic ? "فشل التحقق من الطلب." : "Request verification failed.",
             "too_many_requests" => arabic ? "طلبات كثيرة. حاول لاحقاً." : "Too many requests.",

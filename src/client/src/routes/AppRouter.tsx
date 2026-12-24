@@ -1,10 +1,9 @@
 import { AccountEnrollmentPage } from '../pages/AccountEnrollmentPage'
 import { SignUpPage } from '../pages/SignUpPage'
-import { createBrowserRouter, createRoutesFromElements, Outlet, Route } from 'react-router-dom'
+import { createBrowserRouter, createRoutesFromElements, Navigate, Outlet, Route } from 'react-router-dom'
 import { canAccessPlatformEntities, Permissions } from '../api/permissions'
 import { AppShell } from '../components/AppShell'
 import { ForbiddenPanel } from '../components/ForbiddenPanel'
-import { ContextPickerPage } from '../pages/ContextPickerPage'
 import { EntityMembershipsPage } from '../pages/EntityMembershipsPage'
 import { HomePage } from '../pages/HomePage'
 import { LoginPage } from '../pages/LoginPage'
@@ -26,7 +25,7 @@ export function createAppRouter() {
         <Route element={<RequireAuth />}>
           <Route element={<AppShell />}>
             <Route index element={<HomePage />} />
-            <Route path="context" element={<ContextPickerPage />} />
+            <Route path="context" element={<Navigate to="/" replace />} />
             <Route path="platform/user-enrollment" element={
               <RequirePermission check={permissions => permissions.includes(Permissions.platformUsersInvite)}>
                 <AccountEnrollmentPage />

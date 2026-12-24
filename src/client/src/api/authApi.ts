@@ -2,7 +2,6 @@ import { setAccessToken, setMemoryCsrf, apiFetch } from './httpClient'
 import type {
   AccessTokenResponse,
   CapabilitiesResponse,
-  ContextTokenResult,
   CurrentUserResponse,
   EntityMembershipSummary,
   SupplierMembershipSummary,
@@ -48,26 +47,4 @@ export function fetchEntityMemberships(): Promise<EntityMembershipSummary[]> {
 
 export function fetchSupplierMemberships(): Promise<SupplierMembershipSummary[]> {
   return apiFetch<SupplierMembershipSummary[]>('/api/auth/me/supplier-memberships')
-}
-
-export async function switchEntityContext(
-  governmentEntityId: string,
-): Promise<ContextTokenResult> {
-  const result = await apiFetch<ContextTokenResult>('/api/auth/context/entity', {
-    method: 'POST',
-    body: JSON.stringify({ governmentEntityId }),
-  })
-  setAccessToken(result.accessToken)
-  return result
-}
-
-export async function switchSupplierContext(
-  supplierId: string,
-): Promise<ContextTokenResult> {
-  const result = await apiFetch<ContextTokenResult>('/api/auth/context/supplier', {
-    method: 'POST',
-    body: JSON.stringify({ supplierId }),
-  })
-  setAccessToken(result.accessToken)
-  return result
 }

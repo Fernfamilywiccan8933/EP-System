@@ -26,15 +26,13 @@ function LocalClock() {
 
 export function HomePage() {
   const { t, i18n } = useTranslation()
-  const { capabilities, needsContextSelection } = useAuth()
+  const { capabilities } = useAuth()
   const organization = useActiveOrganization(i18n.language)
   const { canCreateTender, links } = workspaceActions(capabilities)
 
   const primaryLink = links.find((link) => link.scope === organization?.kind) ?? links[0]
   let primary = primaryLink && { to: primaryLink.to, label: primaryLink.homeLabel }
-  if (needsContextSelection) {
-    primary = { to: '/context', label: 'context.chooseOrganization' }
-  } else if (canCreateTender) {
+  if (canCreateTender) {
     primary = { to: '/entity/tenders/new', label: 'tenders.create' }
   }
   const otherLinks = links.filter((link) => link.to !== primary?.to)
@@ -49,17 +47,16 @@ export function HomePage() {
           <div className="home-context">
             <h2>
               <bdi>
-                {organization?.name ?? t(needsContextSelection ? 'context.noneSelected' : 'context.platformOnly')}
+                {organization?.name ?? t(capabilities?.permissions.length ? 'context.platformOnly' : 'context.noOrganization')}
               </bdi>
             </h2>
             {organization && <LocalClock />}
-            {needsContextSelection && <p>{t('context.promptBanner')}</p>}
             {!primary && <p>{t('home.noActions')}</p>}
           </div>
         </div>
         {primary && (
           <Link to={primary.to} className="btn btn--primary">
-            {canCreateTender && !needsContextSelection && <Plus size={17} />}
+            {canCreateTender && <Plus size={17} />}
             {t(primary.label)}
           </Link>
         )}

@@ -120,14 +120,14 @@ dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj --launc
 
 | Endpoint | Description |
 |----------|-------------|
-| `POST /api/auth/login` | Issue access token; set `eprocurement.refresh` (HttpOnly) and `eprocurement.csrf` cookies |
+| `POST /api/auth/login` | Sign in to the account's assigned organization and issue session cookies |
 | `POST /api/auth/refresh` | Rotate session; requires `X-CSRF-Token` header matching `eprocurement.csrf` |
 | `POST /api/auth/logout` | Revoke refresh family; CSRF required |
 | `GET /api/auth/me` | Current user |
-| `GET /api/auth/me/entity-memberships` | Entity memberships for context picker |
-| `GET /api/auth/me/supplier-memberships` | Supplier memberships for context picker |
-| `POST /api/auth/context/entity` | Switch government entity context |
-| `POST /api/auth/context/supplier` | Switch supplier context |
+| `GET /api/auth/me/entity-memberships` | Own government membership records |
+| `GET /api/auth/me/supplier-memberships` | Own supplier membership records |
+| `POST /api/auth/context/entity` | Compatibility endpoint that reissues a token for the account's assigned government entity |
+| `POST /api/auth/context/supplier` | Compatibility endpoint that reissues a token for the account's assigned supplier organization |
 | `GET /api/me/capabilities` | Effective permissions for UI |
 
 Administration endpoints cover platform entities, platform audit logs, entity memberships, and supplier memberships. Inspect them in Swagger or in the [Phase 1 integration tests](tests/EProcurement.IntegrationTests/Phase1/).
@@ -137,7 +137,9 @@ Administration endpoints cover platform entities, platform audit logs, entity me
 1. Sign in as a platform administrator and open **User invitations**.
 2. Choose **Government entity** or **Supplier organization**, then select the organization and role. For a new supplier, use **Add supplier organization** on the same page first. Government entities are created under **Government entities**.
 3. Enter the user's email and select **Create invitation link**. Share the link privately with that person. It expires after 24 hours and stops working when the invited email has an account.
-4. The recipient opens the invitation, chooses a password, signs in, and selects the organization under **Context**.
+4. The recipient opens the invitation, chooses a password, and signs in. The assigned organization opens automatically.
+
+An account can have one active organization membership across government entities and suppliers. Platform-only accounts sign in to platform scope. A supplier organization can still be eligible with multiple issuing entities.
 
 Use **Entity Administrator** to bootstrap a government membership manager, **Procurement Officer** for a user who creates and publishes tenders, **Supplier Organization Admin** to bootstrap supplier membership management, and **Supplier User** for tender browsing and bidding. A supplier also needs an active registration with an issuing entity before it can see or bid on its tenders. Existing accounts can be added under **Entity users** or **Supplier users** by an administrator of that organization.
 

@@ -401,6 +401,7 @@
     "resumeDestination": "Choose an organization to continue to the page you were trying to open.",
     "noneSelected": "No organization selected",
     "platformOnly": "Platform scope",
+    "noOrganization": "No active organization",
     "badgeEntity": "Active government entity",
     "badgeSupplier": "Active supplier organization",
     "activeEntity": "Entity: {{name}}",

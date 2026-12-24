@@ -5,7 +5,6 @@ import {
   Building2,
   Files,
   LayoutDashboard,
-  LogIn,
   Menu,
   ScrollText,
   Search,
@@ -14,7 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
 import { workspaceActions } from '../auth/workspaceActions'
 import { ContextBadge } from './ContextBadge'
@@ -24,7 +23,6 @@ import '../styles/shell.css'
 
 const icons: Record<string, LucideIcon> = {
   '/': LayoutDashboard,
-  '/context': LogIn,
   '/platform/entities': Building2,
   '/platform/user-enrollment': Users,
   '/platform/audit': ScrollText,
@@ -79,10 +77,9 @@ export function AppShell() {
   const { t } = useTranslation()
   const main = useRef<HTMLElement>(null)
   const drawer = useRef<HTMLDialogElement>(null)
-  const { user, capabilities, needsContextSelection } = useAuth()
+  const { user, capabilities } = useAuth()
   const { links, canCreateTender } = workspaceActions(capabilities)
-  const { pathname } = useLocation()
-  const pages = [{ to: '/', navLabel: 'nav.home' }, ...links, { to: '/context', navLabel: 'nav.context' }]
+  const pages = [{ to: '/', navLabel: 'nav.home' }, ...links]
   const navigation = (
     <nav aria-label={t('nav.primary')} className="shell-nav">
       {pages.map(({ to, navLabel }) => {
@@ -144,11 +141,6 @@ export function AppShell() {
         <LanguageSwitcher />
       </dialog>
       <main ref={main} id="main-content" className="shell__main" tabIndex={-1}>
-        {needsContextSelection && pathname !== '/' && pathname !== '/context' && (
-          <p className="shell__notice" role="status">
-            {t('context.promptBanner')} <Link to="/context">{t('context.chooseOrganization')}</Link>
-          </p>
-        )}
         <Outlet />
       </main>
     </div>

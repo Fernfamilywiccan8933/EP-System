@@ -402,7 +402,7 @@ it('keeps all unsaved fields through canceled navigation and a failed save, then
   const originalDeadline = (deadline as HTMLInputElement).value
   expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false)
 
-  for (const name of ['Cancel', 'Back to tenders', /Change organization/]) {
+  for (const name of ['Cancel', 'Back to tenders', 'Home']) {
     await user.click(screen.getByRole('link', { name }))
     const prompt = await screen.findByRole('dialog', { name: 'Unsaved draft changes' })
     await user.click(within(prompt).getByRole('button', { name: 'Keep editing' }))

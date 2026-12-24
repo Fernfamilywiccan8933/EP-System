@@ -7,6 +7,7 @@ using EProcurement.Application.Common;
 using EProcurement.Application.Rbac;
 using EProcurement.Application.Tenancy;
 using EProcurement.Domain.Membership;
+using EProcurement.Domain.Tenancy;
 using EProcurement.Infrastructure.Configuration;
 using EProcurement.Infrastructure.Data;
 using EProcurement.Infrastructure.Identity;
@@ -61,8 +62,13 @@ public sealed class AuthService(
         }
 
         await users.ResetAccessFailedCountAsync(user).ConfigureAwait(false);
-        var issued = await IssueSessionAsync(user, governmentEntityId: null, supplierOrganizationId: null, cancellationToken)
-            .ConfigureAwait(false);
+        AccessTokenResult issued;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var (entityId, supplierId) = await ResolveOrganizationAsync(user.Id, cancellationToken).ConfigureAwait(false);
+            issued = await IssueSessionAsync(user, entityId, supplierId, cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        }
         await AuditAuthAsync(AuditActions.Auth.LoginSuccess, user.Id, null, cancellationToken).ConfigureAwait(false);
         return issued;
     }
@@ -213,6 +219,8 @@ public sealed class AuthService(
             ExpiresAtUtc = now.AddDays(refreshDays),
             CreatedAtUtc = now,
             CreatedByIp = request.IpAddress,
+            ActiveGovernmentEntityId = governmentEntityId,
+            ActiveSupplierOrganizationId = supplierOrganizationId,
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
 
@@ -227,6 +235,10 @@ public sealed class AuthService(
     {
         var entityId = existing.ActiveGovernmentEntityId;
         var supplierId = entityId is null ? existing.ActiveSupplierOrganizationId : null;
+        if (entityId is null && supplierId is null)
+        {
+            (entityId, supplierId) = await ResolveOrganizationAsync(user.Id, cancellationToken).ConfigureAwait(false);
+        }
         if (entityId is Guid activeEntityId)
         {
             await SetConfigAsync("app.current_tenant", activeEntityId.ToString("D"), cancellationToken).ConfigureAwait(false);
@@ -280,11 +292,40 @@ public sealed class AuthService(
             ExpiresAtUtc = now.AddDays(refreshDays),
             CreatedAtUtc = now,
             CreatedByIp = request.IpAddress,
-            ActiveGovernmentEntityId = existing.ActiveGovernmentEntityId,
-            ActiveSupplierOrganizationId = existing.ActiveSupplierOrganizationId,
+            ActiveGovernmentEntityId = entityId,
+            ActiveSupplierOrganizationId = supplierId,
         });
         await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         return new AccessTokenResult(access.Token, access.ExpiresAtUtc, refresh, csrf, now.AddDays(refreshDays));
+    }
+
+    private async Task<(Guid? EntityId, Guid? SupplierId)> ResolveOrganizationAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        // Discover only this account's memberships before applying its tenant context.
+        await SetConfigAsync("app.current_user_id", userId.ToString("D"), cancellationToken).ConfigureAwait(false);
+        var entityId = await (
+                from membership in db.EntityMemberships.IgnoreQueryFilters().AsNoTracking()
+                join entity in db.GovernmentEntities.AsNoTracking() on membership.GovernmentEntityId equals entity.Id
+                where membership.UserId == userId && membership.Status == MembershipStatus.Active
+                    && entity.Status == GovernmentEntityStatus.Active
+                select (Guid?)entity.Id)
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (entityId is Guid activeEntityId)
+        {
+            await SetConfigAsync("app.current_tenant", activeEntityId.ToString("D"), cancellationToken).ConfigureAwait(false);
+            tenantContext.SetEntity(activeEntityId);
+            if (await accessGuard.CanAccessAsync(userId, activeEntityId, cancellationToken).ConfigureAwait(false))
+                return (entityId, null);
+            return (null, null);
+        }
+
+        var supplierId = await db.SupplierMemberships.AsNoTracking()
+            .Where(membership => membership.UserId == userId && membership.Status == MembershipStatus.Active)
+            .Select(membership => (Guid?)membership.SupplierId)
+            .SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
+        if (supplierId is Guid activeSupplierId)
+            tenantContext.SetSupplier(activeSupplierId);
+        return (null, supplierId);
     }
 
     private Task<int> RevokeFamilyAsync(Guid familyId, DateTimeOffset now, CancellationToken cancellationToken) =>

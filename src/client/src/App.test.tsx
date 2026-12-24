@@ -116,13 +116,12 @@ describe('Bilingual shell', () => {
 
 describe('Sign-in destination', () => {
   const supplierId = '81438d39-a7af-4688-92f4-90a25d33c5aa'
-  const entityId = '41d6d88b-3785-49f7-a790-3f653f33a855'
   const bookmark = '/supplier/tenders?page=2&availability=Open#catalog'
 
-  function setupSession(initial: 'supplier' | 'pending' | 'denied', alreadySignedIn = false) {
+  function setupSession(initial: 'supplier' | 'denied', alreadySignedIn = false) {
     let signedIn = alreadySignedIn
     let email = 'buyer@example.test'
-    let context: 'supplier' | 'entity' | 'pending' | 'denied' = initial
+    let context: 'supplier' | 'denied' = initial
     const requests: URLSearchParams[] = []
     vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const { pathname, searchParams } = new URL(input.toString(), 'http://localhost')
@@ -134,14 +133,12 @@ describe('Sign-in destination', () => {
         signedIn = true
         email = JSON.parse(String(init?.body)).email
         if (email === 'admin@example.test') context = 'denied'
-        if (email === 'new-member@example.test') context = 'pending'
       }
       const session = {
-        activeGovernmentEntityId: context === 'entity' ? entityId : null,
+        activeGovernmentEntityId: null,
         supplierOrganizationId: context === 'supplier' ? supplierId : null,
       }
-      if (pathname === '/api/auth/context/supplier') context = 'supplier'
-      if (pathname === '/api/auth/refresh' || pathname === '/api/auth/login' || pathname === '/api/auth/context/supplier') {
+      if (pathname === '/api/auth/refresh' || pathname === '/api/auth/login') {
         return signedIn ? Response.json({ accessToken: 'token', csrfToken: 'csrf' }) : new Response(null, { status: 401 })
       }
       if (pathname === '/api/auth/me') return Response.json({ ...session, id: email, email })
@@ -182,9 +179,9 @@ describe('Sign-in destination', () => {
     expect(location.pathname + location.search + location.hash).toBe('/')
   })
 
-  it.each(['supplier', 'pending'] as const)('recovers the entire bookmarked URL after sign-in from %s', async (scenario) => {
+  it('recovers the entire bookmarked URL after sign-in with the assigned organization', async () => {
     await changeAppLocale('en')
-    const requests = setupSession(scenario)
+    const requests = setupSession('supplier')
     window.history.replaceState({}, '', bookmark)
     renderApp()
     const user = userEvent.setup()
@@ -192,12 +189,6 @@ describe('Sign-in destination', () => {
     expect(new URLSearchParams(location.search).get('returnTo')).toBe(bookmark)
     await user.type(screen.getByLabelText('Password'), 'test-password')
     await user.click(screen.getByRole('button', { name: 'Sign in' }))
-
-    if (scenario === 'pending') {
-      const choice = await screen.findByRole('button', { name: 'Use this supplier: Atlas' })
-      expect(new URLSearchParams(location.search).get('returnTo')).toBe(bookmark)
-      await user.click(choice)
-    }
 
     expect(await screen.findByRole('heading', { name: 'Published tenders' })).toBeVisible()
     await waitFor(() => expect(requests.at(-1)?.toString()).toBe('page=2&availability=Open'))

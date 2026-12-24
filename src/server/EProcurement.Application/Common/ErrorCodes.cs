@@ -9,6 +9,7 @@ public static class ErrorCodes
     public const string InvitationPassword = "invitation_password";
     public const string InvitationAccountExists = "invitation_account_exists";
     public const string Conflict = "conflict";
+    public const string OrganizationMembershipExists = "organization_membership_exists";
     public const string Validation = "validation";
     public const string Csrf = "csrf";
     public const string TooManyRequests = "too_many_requests";

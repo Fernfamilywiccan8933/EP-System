@@ -199,6 +199,11 @@ public sealed class SupplierMembershipService(
         {
             await db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
         }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException
+               { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ActiveOrganizationMemberships_pkey" })
+        {
+            throw new AppException(409, ErrorCodes.OrganizationMembershipExists, "This account already belongs to an organization.");
+        }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException postgres && postgres.SqlState == PostgresErrorCodes.UniqueViolation)
         {
             throw new AppException(409, ErrorCodes.Conflict, "A conflicting record already exists.");

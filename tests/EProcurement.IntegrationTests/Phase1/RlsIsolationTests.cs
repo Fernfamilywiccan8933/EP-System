@@ -17,7 +17,7 @@ public sealed class RlsIsolationTests(PostgreSqlRoleTestsFixture fixture)
         var entityA = await InsertEntityAsync("A");
         var entityB = await InsertEntityAsync("B");
         await InsertMembershipAsync(user, entityA);
-        await InsertMembershipAsync(user, entityB);
+        await InsertMembershipAsync(await InsertUserAsync(), entityB);
 
         var pooled = new NpgsqlConnectionStringBuilder(fixture.AppConnectionString)
         {
@@ -73,7 +73,7 @@ public sealed class RlsIsolationTests(PostgreSqlRoleTestsFixture fixture)
         var entityA = await InsertEntityAsync("S1");
         var entityB = await InsertEntityAsync("S2");
         await InsertMembershipAsync(userA, entityA);
-        await InsertMembershipAsync(userA, entityB);
+        await InsertMembershipAsync(userA, entityB, "Revoked");
         await InsertMembershipAsync(userB, entityA);
 
         await using var app = new NpgsqlConnection(fixture.AppConnectionString);
@@ -195,7 +195,7 @@ public sealed class RlsIsolationTests(PostgreSqlRoleTestsFixture fixture)
         var entityA = await InsertEntityAsync("F1");
         var entityB = await InsertEntityAsync("F2");
         await InsertMembershipAsync(user, entityA);
-        await InsertMembershipAsync(user, entityB);
+        await InsertMembershipAsync(await InsertUserAsync(), entityB);
 
         var options = new DbContextOptionsBuilder<ApplicationDbContext>()
             .UseNpgsql(fixture.BootstrapConnectionString)
@@ -313,15 +313,16 @@ public sealed class RlsIsolationTests(PostgreSqlRoleTestsFixture fixture)
         return id;
     }
 
-    private Task InsertMembershipAsync(Guid userId, Guid entityId) =>
+    private Task InsertMembershipAsync(Guid userId, Guid entityId, string status = "Active") =>
         ExecuteSuperAsync(
             """
             INSERT INTO "EntityMemberships" ("Id", "UserId", "GovernmentEntityId", "Status", "CreatedAtUtc")
-            VALUES (@id, @userId, @entityId, 'Active', now());
+            VALUES (@id, @userId, @entityId, @status, now());
             """,
             ("id", Guid.NewGuid()),
             ("userId", userId),
-            ("entityId", entityId));
+            ("entityId", entityId),
+            ("status", status));
 
     private async Task ExecuteSuperAsync(string sql, params (string Name, object Value)[] parameters)
     {

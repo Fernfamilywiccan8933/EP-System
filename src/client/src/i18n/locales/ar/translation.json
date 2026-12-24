@@ -401,6 +401,7 @@
     "resumeDestination": "اختر جهة العمل للمتابعة إلى الصفحة التي حاولت فتحها.",
     "noneSelected": "لم تُحدَّد جهة عمل",
     "platformOnly": "نطاق المنصة",
+    "noOrganization": "لا توجد جهة عمل نشطة",
     "badgeEntity": "الجهة الحكومية النشطة",
     "badgeSupplier": "منظمة المورد النشطة",
     "activeEntity": "الجهة: {{name}}",
