@@ -20,7 +20,7 @@ export function AuditResource({ row }: { row: PlatformAuditLogResponse }) {
   return <span>
     {t('platform.audit.grantBetween', { source: name(subject), target: name(target) })}
     {scope && <span className="text-muted data-table__secondary">
-      {t(`platform.grants.scopes.${scope}`, { defaultValue: scope })}
+      {t(`platform.audit.grantScopes.${scope}`, { defaultValue: scope })}
     </span>}
   </span>
 }

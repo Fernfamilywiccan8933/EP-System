@@ -46,13 +46,6 @@ export function workspaceActions(capabilities: CapabilitiesResponse | null) {
       available: canAccessPlatformEntities(permissions),
     },
     {
-      to: '/platform/grants',
-      navLabel: 'nav.crossEntityGrants',
-      homeLabel: 'home.actions.crossEntityGrants',
-      scope: 'platform',
-      available: has(Permissions.platformCrossEntityGrantManage),
-    },
-    {
       to: '/entity/memberships',
       navLabel: 'nav.entityMemberships',
       homeLabel: 'home.actions.entityMemberships',

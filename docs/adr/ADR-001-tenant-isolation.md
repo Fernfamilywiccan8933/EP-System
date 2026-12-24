@@ -16,7 +16,7 @@ Adopt **shared PostgreSQL database, shared schema**, with **`GovernmentEntityId`
 | PostgreSQL | Row-Level Security (RLS) aligned with `app.current_tenant` (Phase 1) |
 | Jobs | `GovernmentEntityId` on job payload; tenant context set per transaction |
 | Storage | Tenant-prefixed paths; API-mediated access (Phase 1+) |
-| Cross-entity | Explicit, audited **`CrossEntityGrant`**; no implicit cross-tenant reads |
+| Cross-entity | Government entities operate within their own tenant context. Retired grants are retained as historical audit data. |
 
 ### RLS and database roles
 

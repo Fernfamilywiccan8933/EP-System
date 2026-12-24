@@ -23,16 +23,3 @@ public sealed class UpdateGovernmentEntityRequestValidator : AbstractValidator<U
             .WithMessage("Status must be Active or Suspended.");
     }
 }
-
-public sealed class CreateCrossEntityGrantRequestValidator : AbstractValidator<CreateCrossEntityGrantRequest>
-{
-    public CreateCrossEntityGrantRequestValidator()
-    {
-        RuleFor(request => request.SourceGovernmentEntityId).NotEmpty();
-        RuleFor(request => request.TargetGovernmentEntityId).NotEmpty();
-        RuleFor(request => request)
-            .Must(request => request.SourceGovernmentEntityId != request.TargetGovernmentEntityId)
-            .WithMessage("Source and target entities must differ.");
-        RuleFor(request => request.Scope).Equal("OperationalReport");
-    }
-}

@@ -2,7 +2,6 @@ export const Permissions = {
   platformEntitiesCreate: 'platform.entities.create',
   platformEntitiesSuspend: 'platform.entities.suspend',
   platformEntitiesConfigure: 'platform.entities.configure',
-  platformCrossEntityGrantManage: 'platform.cross_entity_grant.manage',
   platformUsersInvite: 'platform.users.invite',
   platformAuditRead: 'platform.audit.read',
   entityUsersManage: 'entity.users.manage',

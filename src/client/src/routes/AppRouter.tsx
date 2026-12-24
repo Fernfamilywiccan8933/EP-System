@@ -5,7 +5,6 @@ import { canAccessPlatformEntities, Permissions } from '../api/permissions'
 import { AppShell } from '../components/AppShell'
 import { ForbiddenPanel } from '../components/ForbiddenPanel'
 import { ContextPickerPage } from '../pages/ContextPickerPage'
-import { CrossEntityGrantsPage } from '../pages/CrossEntityGrantsPage'
 import { EntityMembershipsPage } from '../pages/EntityMembershipsPage'
 import { HomePage } from '../pages/HomePage'
 import { LoginPage } from '../pages/LoginPage'
@@ -59,18 +58,6 @@ export function createAppRouter() {
               element={
                 <RequirePermission check={canAccessPlatformEntities}>
                   <PlatformEntitiesPage />
-                </RequirePermission>
-              }
-            />
-            <Route
-              path="platform/grants"
-              element={
-                <RequirePermission
-                  check={(permissions) =>
-                    permissions.includes(Permissions.platformCrossEntityGrantManage)
-                  }
-                >
-                  <CrossEntityGrantsPage />
                 </RequirePermission>
               }
             />

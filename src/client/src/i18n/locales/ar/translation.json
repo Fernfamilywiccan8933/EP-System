@@ -280,7 +280,6 @@
     "home": "الرئيسية",
     "context": "السياق",
     "platformEntities": "الجهات الحكومية",
-    "crossEntityGrants": "تفويضات بين الجهات",
     "entityMemberships": "مستخدمو الجهة",
     "supplierMemberships": "مستخدمو المورد",
     "platformAudit": "سجل تدقيق المنصة"
@@ -381,7 +380,6 @@
       "entityTenders": "عرض المناقصات الحكومية",
       "supplierTenders": "تصفح المناقصات المنشورة",
       "platformEntities": "إدارة الجهات الحكومية",
-      "crossEntityGrants": "إدارة الصلاحيات بين الجهات",
       "entityMemberships": "إدارة عضويات الجهة",
       "supplierMemberships": "إدارة عضويات المورد",
       "platformAudit": "عرض سجل التدقيق"
@@ -442,27 +440,8 @@
       "createFailed": "تعذر إنشاء الجهة.",
       "suspendFailed": "تعذر تعليق الجهة."
     },
-    "grants": {
-      "title": "تفويضات بين الجهات",
-      "description": "تفويض مشاركة البيانات بين الجهات بضوابط محددة.",
-      "createHeading": "إنشاء تفويض",
-      "sourceEntity": "الجهة المصدر",
-      "targetEntity": "الجهة المستهدفة",
-      "scope": "النطاق",
-      "selectPlaceholder": "اختر…",
-      "scopeNote": "التفويضات تستخدم النطاق \"{{scope}}\".",
-      "createAction": "إنشاء تفويض",
-      "revokeAction": "إلغاء التفويض",
-      "revokeHeading": "هل تريد إلغاء هذا التفويض بين الجهات؟",
-      "revokeDescription": "سيُزال إذن الوصول الممنوح لهذا النطاق.",
-      "revoked": "تم إلغاء التفويض بين الجهات.",
-      "scopes": { "OperationalReport": "تقرير تشغيلي" },
-      "empty": "لا توجد تفويضات.",
-      "loadFailed": "تعذر تحميل التفويضات.",
-      "createFailed": "تعذر إنشاء التفويض.",
-      "revokeFailed": "تعذر إلغاء التفويض."
-    },
     "audit": {
+      "grantScopes": { "OperationalReport": "تقرير تشغيلي" },
       "unknownEvent": "نشاط المنصة",
       "unknownResource": "سجل",
       "eventCode": "رمز الحدث",

@@ -70,7 +70,6 @@ public static class DependencyInjection
         services.AddScoped<IAccountEnrollment, AccountEnrollmentService>();
         services.AddScoped<IDiscoveryService, DiscoveryService>();
         services.AddScoped<IPlatformEntityService, PlatformEntityService>();
-        services.AddScoped<ICrossEntityGrantService, CrossEntityGrantService>();
         services.AddScoped<IEntityMembershipService, EntityMembershipService>();
         services.AddScoped<ISupplierMembershipService, SupplierMembershipService>();
         services.AddScoped<IPlatformAuditService, PlatformAuditService>();

@@ -50,16 +50,6 @@ export type GovernmentEntityResponse = {
   updatedAtUtc: string | null
 }
 
-export type CrossEntityGrantResponse = {
-  id: string
-  sourceGovernmentEntityId: string
-  targetGovernmentEntityId: string
-  scope: string
-  expiresAtUtc: string | null
-  createdByUserId: string
-  createdAtUtc: string
-}
-
 export type EntityMembershipResponse = {
   id: string
   userId: string

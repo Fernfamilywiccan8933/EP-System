@@ -646,20 +646,8 @@ namespace EProcurement.Infrastructure.Migrations
                         },
                         new
                         {
-                            Id = new Guid("42da6459-52a7-589a-a145-c996a0440726"),
-                            Name = "platform.cross_entity_grant.manage",
-                            RequiredScope = "Platform"
-                        },
-                        new
-                        {
                             Id = new Guid("5e6d0099-d558-5f93-96ad-c76c9ac8d880"),
                             Name = "platform.audit.read",
-                            RequiredScope = "Platform"
-                        },
-                        new
-                        {
-                            Id = new Guid("7f71826d-53e9-5074-9499-2836758d8784"),
-                            Name = "platform.reports.cross_entity",
                             RequiredScope = "Platform"
                         },
                         new
@@ -955,17 +943,7 @@ namespace EProcurement.Infrastructure.Migrations
                         new
                         {
                             RoleDefinitionId = new Guid("205db726-a7b2-5da7-9650-572c71a11f26"),
-                            PermissionDefinitionId = new Guid("42da6459-52a7-589a-a145-c996a0440726")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("205db726-a7b2-5da7-9650-572c71a11f26"),
                             PermissionDefinitionId = new Guid("5e6d0099-d558-5f93-96ad-c76c9ac8d880")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("205db726-a7b2-5da7-9650-572c71a11f26"),
-                            PermissionDefinitionId = new Guid("7f71826d-53e9-5074-9499-2836758d8784")
                         },
                         new
                         {

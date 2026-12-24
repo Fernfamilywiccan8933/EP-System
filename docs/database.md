@@ -1,6 +1,6 @@
 # Database setup (Phase 1)
 
-PostgreSQL runs locally via Docker Compose. The API uses **two application database roles** plus the Docker bootstrap user (development only). Phase 1 migrations include identity, RBAC, tenancy, RLS, memberships, cross-entity grants, refresh tokens, and the `BackgroundJobs` table (no worker yet).
+PostgreSQL runs locally via Docker Compose. The API uses **two application database roles** plus the Docker bootstrap user (development only). Phase 1 migrations include identity, RBAC, tenancy, RLS, memberships, refresh tokens, and the `BackgroundJobs` table (no worker yet). The retired cross-entity grant table is retained to display historical audit entries.
 
 ## Roles
 

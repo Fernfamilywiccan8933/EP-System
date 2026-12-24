@@ -64,6 +64,7 @@ public sealed class PlatformAuditService(
 
     private async Task<PlatformAuditLogResponse[]> DescribeAsync(IReadOnlyList<AuditLog> rows, CancellationToken cancellationToken)
     {
+        // Retired grants are loaded only to label historical audit entries.
         var grantIds = ResourceIds(rows, "CrossEntityGrant");
         var grants = await db.CrossEntityGrants.AsNoTracking().Where(grant => grantIds.Contains(grant.Id))
             .Select(grant => new { grant.Id, grant.SourceGovernmentEntityId, grant.TargetGovernmentEntityId, grant.Scope })

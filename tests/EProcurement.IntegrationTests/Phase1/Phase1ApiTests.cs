@@ -397,7 +397,7 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
     }
 
     [Fact]
-    public async Task PlatformAdmin_CreatesEntityAndGrant_EntityUserSeesNoGrantRows()
+    public async Task PlatformAdmin_CreatesEntity_GrantEndpointsAreRetired()
     {
         var adminEmail = NewEmail();
         var userEmail = NewEmail();
@@ -405,7 +405,6 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var userId = await CreateUserAsync(userEmail);
         await AssignPlatformAdminAsync(adminId);
         var entityA = await CreateEntityAsync(GovernmentEntityStatus.Active);
-        var entityB = await CreateEntityAsync(GovernmentEntityStatus.Active);
         await CreateMembershipAsync(userId, entityA, RoleNames.EntityAdministrator);
 
         var admin = await CreateSessionAsync();
@@ -418,45 +417,13 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.NotNull(entity);
         Assert.True(await AuditExistsAsync(AuditActions.Platform.EntityCreated, entity.Id.ToString("D")));
 
-        var grantResponse = await admin.SendAsync(
-            HttpMethod.Post,
-            "/api/platform/cross-entity-grants",
-            new
-            {
-                sourceGovernmentEntityId = entityA,
-                targetGovernmentEntityId = entityB,
-                scope = "OperationalReport",
-                expiresAtUtc = DateTimeOffset.UtcNow.AddDays(2),
-            });
-        var grantBody = await grantResponse.Content.ReadAsStringAsync();
-        Assert.Equal(HttpStatusCode.Created, grantResponse.StatusCode);
-        var grant = JsonSerializer.Deserialize<GrantBody>(grantBody, JsonOptions);
-        Assert.NotNull(grant);
-        Assert.True(await AuditExistsAsync(AuditActions.Platform.CrossEntityGrantCreated, grant.Id.ToString("D")));
-
-        await using (var app = new NpgsqlConnection(fixture.AppConnectionString))
-        {
-            await app.OpenAsync();
-            await using var tx = await app.BeginTransactionAsync();
-            await using var set = new NpgsqlCommand("SELECT set_config('app.current_tenant', @id, true);", app, tx);
-            set.Parameters.AddWithValue("id", entityA.ToString("D"));
-            await set.ExecuteScalarAsync();
-            await using var count = new NpgsqlCommand("SELECT COUNT(*) FROM \"CrossEntityGrants\"", app, tx);
-            Assert.Equal(0, Convert.ToInt32(await count.ExecuteScalarAsync()));
-            await tx.CommitAsync();
-        }
-
-        var revoked = await admin.SendAsync(HttpMethod.Delete, $"/api/platform/cross-entity-grants/{grant.Id}");
-        Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
-        Assert.True(await AuditExistsAsync(AuditActions.Platform.CrossEntityGrantRevoked, grant.Id.ToString("D")));
-        using var auditResponse = await admin.SendAsync(HttpMethod.Get, "/api/platform/audit-logs?pageSize=100");
-        Assert.Equal(HttpStatusCode.OK, auditResponse.StatusCode);
-        var slice = await auditResponse.Content.ReadFromJsonAsync<PlatformAuditLogPageResponse>(JsonOptions);
-        var auditedGrant = Assert.Single(slice!.Items, row =>
-            row.ResourceId == grant.Id.ToString("D") && row.Action == AuditActions.Platform.CrossEntityGrantRevoked);
-        Assert.NotNull(auditedGrant.Resource?.Target);
-        Assert.NotEqual(auditedGrant.Resource.Subject.Code, auditedGrant.Resource.Target.Code);
-        Assert.Equal("OperationalReport", auditedGrant.Resource.Scope);
+        const string grantsPath = "/api/platform/cross-entity-grants";
+        using var grantList = await admin.SendAsync(HttpMethod.Get, grantsPath);
+        Assert.Equal(HttpStatusCode.NotFound, grantList.StatusCode);
+        using var grantCreate = await admin.SendAsync(HttpMethod.Post, grantsPath, new { });
+        Assert.Equal(HttpStatusCode.NotFound, grantCreate.StatusCode);
+        using var grantRevoke = await admin.SendAsync(HttpMethod.Delete, $"{grantsPath}/{Guid.NewGuid()}");
+        Assert.Equal(HttpStatusCode.NotFound, grantRevoke.StatusCode);
 
         var user = await CreateSessionAsync();
         Assert.Equal(HttpStatusCode.OK, (await user.LoginAsync(userEmail)).StatusCode);
@@ -663,7 +630,6 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
 
     private sealed record EntityBody(Guid Id, string Code, string Status);
 
-    private sealed record GrantBody(Guid Id);
 
     private sealed class ApiSession(HttpClient client)
     {

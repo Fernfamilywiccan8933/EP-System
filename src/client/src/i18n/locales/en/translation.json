@@ -280,7 +280,6 @@
     "home": "Home",
     "context": "Context",
     "platformEntities": "Government entities",
-    "crossEntityGrants": "Cross-entity grants",
     "entityMemberships": "Entity users",
     "supplierMemberships": "Supplier users",
     "platformAudit": "Platform audit"
@@ -381,7 +380,6 @@
       "entityTenders": "View government tenders",
       "supplierTenders": "Browse published tenders",
       "platformEntities": "Manage government entities",
-      "crossEntityGrants": "Manage cross-entity grants",
       "entityMemberships": "Manage entity memberships",
       "supplierMemberships": "Manage supplier memberships",
       "platformAudit": "View audit log"
@@ -442,27 +440,8 @@
       "createFailed": "Could not create entity.",
       "suspendFailed": "Could not suspend entity."
     },
-    "grants": {
-      "title": "Cross-entity grants",
-      "description": "Authorize controlled cross-entity data sharing.",
-      "createHeading": "Create grant",
-      "sourceEntity": "Source entity",
-      "targetEntity": "Target entity",
-      "scope": "Scope",
-      "selectPlaceholder": "Select…",
-      "scopeNote": "Grants use scope \"{{scope}}\".",
-      "createAction": "Create grant",
-      "revokeAction": "Revoke grant",
-      "revokeHeading": "Revoke this cross-entity grant?",
-      "revokeDescription": "This removes the access granted for this scope.",
-      "revoked": "Cross-entity grant revoked.",
-      "scopes": { "OperationalReport": "Operational report" },
-      "empty": "No grants found.",
-      "loadFailed": "Could not load grants.",
-      "createFailed": "Could not create grant.",
-      "revokeFailed": "Could not revoke grant."
-    },
     "audit": {
+      "grantScopes": { "OperationalReport": "Operational report" },
       "unknownEvent": "Platform activity",
       "unknownResource": "Record",
       "eventCode": "Event code",

@@ -1,5 +1,7 @@
 # Day 12 verification
 
+This report describes the Day 12 build. The cross-entity grant feature was subsequently retired. The Arabic project brief records the change for the university report.
+
 The rehearsal ran in Microsoft Edge against the production frontend build, the ASP.NET Core API, a fresh PostgreSQL 17 database, and FastAPI using the local Qwen3.5-4B model. All 21 database migrations applied from scratch. The separate development database was already up to date.
 
 ## Browser rehearsal

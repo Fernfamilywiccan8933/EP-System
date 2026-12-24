@@ -2,7 +2,7 @@ import { cleanup, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { Permissions } from '../api/permissions'
-import type { CrossEntityGrantResponse, EntityMembershipResponse, GovernmentEntityResponse } from '../api/types'
+import type { EntityMembershipResponse, GovernmentEntityResponse } from '../api/types'
 import { changeAppLocale } from '../i18n/i18n'
 import { renderTestApp } from '../test/renderTestApp'
 
@@ -10,7 +10,6 @@ const entityId = '41d6d88b-3785-49f7-a790-3f653f33a855'
 const otherEntityId = '57eb70fb-c1a8-4352-8640-45c094ef03ca'
 const targetEntityId = '81438d39-a7af-4688-92f4-90a25d33c5aa'
 const membershipPath = `/api/entities/${entityId}/memberships`
-const grantsPath = '/api/platform/cross-entity-grants'
 const entitiesPath = '/api/platform/entities'
 const time = '2026-12-01T12:00:00Z'
 
@@ -23,13 +22,6 @@ const entities: GovernmentEntityResponse[] = [
   { id: entityId, code: 'EDU', nameEn: 'Education Department', nameAr: 'مديرية التربية', status: 'Active', createdAtUtc: time, updatedAtUtc: null },
   { id: otherEntityId, code: 'HEA', nameEn: 'Health Department', nameAr: 'مديرية الصحة', status: 'Active', createdAtUtc: time, updatedAtUtc: null },
   { id: targetEntityId, code: 'TRA', nameEn: 'Transport Department', nameAr: 'مديرية النقل', status: 'Active', createdAtUtc: time, updatedAtUtc: null },
-]
-
-const grants: CrossEntityGrantResponse[] = [
-  { id: 'education-health', sourceGovernmentEntityId: entityId, targetGovernmentEntityId: otherEntityId,
-    scope: 'OperationalReport', expiresAtUtc: null, createdByUserId: 'user', createdAtUtc: time },
-  { id: 'health-transport', sourceGovernmentEntityId: otherEntityId, targetGovernmentEntityId: targetEntityId,
-    scope: 'OperationalReport', expiresAtUtc: null, createdByUserId: 'user', createdAtUtc: time },
 ]
 
 function deferredResponse() {
@@ -50,7 +42,7 @@ function renderAdmin(path: string, write: (request: Write) => Promise<Response> 
     if (pathname === '/api/auth/refresh') return Response.json({ accessToken: 'token', csrfToken: 'csrf' })
     if (pathname === '/api/auth/me') return Response.json({ ...context, email: 'admin@example.test', id: 'user' })
     if (pathname === '/api/me/capabilities') {
-      return Response.json({ ...context, permissions: [Permissions.entityUsersManage, Permissions.platformEntitiesSuspend, Permissions.platformCrossEntityGrantManage] })
+      return Response.json({ ...context, permissions: [Permissions.entityUsersManage, Permissions.platformEntitiesSuspend] })
     }
     if (pathname.startsWith('/api/auth/me/')) return Response.json([])
 
@@ -58,7 +50,6 @@ function renderAdmin(path: string, write: (request: Write) => Promise<Response> 
     if (method === 'GET') {
       reads.push(pathname)
       if (pathname === membershipPath) return Response.json(members)
-      if (pathname === grantsPath) return Response.json(grants)
       if (pathname === entitiesPath) return Response.json(entities)
       if (pathname === `${entitiesPath}/page`) {
         const search = searchParams.get('search')?.toLowerCase() ?? ''
@@ -171,14 +162,6 @@ it.each([
     entityRows: entities.map(entity => entity.id === otherEntityId ? { ...entity, status: 'Suspended' } : entity),
     response: () => Response.json(entities[1]),
   },
-  {
-    name: 'cross-entity grant revocation', locale: 'ar' as const, path: '/platform/grants',
-    rowName: /مديرية التربية/, otherRowName: /مديرية النقل/, actionLabel: 'إلغاء التفويض', cancelLabel: 'إلغاء',
-    heading: 'هل تريد إلغاء هذا التفويض بين الجهات؟', details: ['EDU (مديرية التربية)', 'HEA (مديرية الصحة)', 'تقرير تشغيلي'],
-    request: { method: 'DELETE', path: `${grantsPath}/education-health`, body: undefined },
-    success: 'تم إلغاء التفويض بين الجهات.', failure: 'تعذر إلغاء التفويض.', before: 'تقرير تشغيلي', after: null,
-    response: () => new Response(null, { status: 204 }),
-  },
 ])('confirms $name, updates only the affected row, and allows retry', async (scenario) => {
   await changeAppLocale(scenario.locale)
   const user = userEvent.setup()
@@ -217,8 +200,7 @@ it.each([
   await user.click(confirm)
   expect(await screen.findByText(scenario.success)).toHaveAttribute('role', 'status')
   expect(writes).toEqual([scenario.request, scenario.request])
-  if (scenario.after) expect(within(row).getByText(scenario.after)).toBeInTheDocument()
-  else expect(row).not.toBeInTheDocument()
+  expect(within(row).getByText(scenario.after)).toBeInTheDocument()
   expect(otherRow).toBeInTheDocument()
   expect(otherRow.textContent).toBe(original)
   expect(screen.getByRole('heading', { level: 1 })).toHaveFocus()

@@ -130,7 +130,7 @@ dotnet run --project src/server/EProcurement.Api/EProcurement.Api.csproj --launc
 | `POST /api/auth/context/supplier` | Switch supplier context |
 | `GET /api/me/capabilities` | Effective permissions for UI |
 
-Administration endpoints cover platform entities, cross-entity grants, platform audit logs, entity memberships, and supplier memberships. Inspect them in Swagger or in the [Phase 1 integration tests](tests/EProcurement.IntegrationTests/Phase1/).
+Administration endpoints cover platform entities, platform audit logs, entity memberships, and supplier memberships. Inspect them in Swagger or in the [Phase 1 integration tests](tests/EProcurement.IntegrationTests/Phase1/).
 
 ### Invite government and supplier users
 
