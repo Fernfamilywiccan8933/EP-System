@@ -1,6 +1,6 @@
 import { useCallback, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { evaluationApi, type AdvisoryResult, type EvaluationApi, type FinancialBid, type TechnicalBid } from '../../api/evaluationApi'
+import { evaluationApi, type AdvisoryResult, type EvaluationApi, type FinancialBid, type TechnicalBid, type TechnicalComparison } from '../../api/evaluationApi'
 import { ApiError } from '../../api/httpClient'
 import { useApiRequest } from '../../api/useApiRequest'
 import { LoadingPanel } from '../../components/LoadingPanel'
@@ -319,17 +319,43 @@ function EnvelopeAdvisory({ api, envelope, bidId }: {
         }, false)
       }}>{t('advisory.generate')}</button>
     <Feedback {...action} />
-    <div role="status">
-      {notes && <>
+    {notes && <>
         <p>{t(notes.result.model === 'stub' ? 'advisory.demo' : 'advisory.local')}</p>
-        <div lang={notes.language} dir="auto">
-          <p>{notes.result.summary}</p>
-          <ul>
-            {notes.result.reviewPoints.map((point, index) => <li key={index}>{point}</li>)}
-          </ul>
-        </div>
-      </>}
-    </div>
+        {notes.result.comparison ? <ChecklistFindings result={notes.result.comparison} language={notes.language} />
+          : <div role="status" lang={notes.language} dir="auto">
+            <p>{notes.result.summary}</p>
+            <ul>
+              {notes.result.reviewPoints.map((point, index) => <li key={index}>{point}</li>)}
+            </ul>
+          </div>}
+    </>}
+  </section>
+}
+
+function ChecklistFindings({ result, language }: { result: TechnicalComparison; language: string }) {
+  const { t, i18n } = useTranslation()
+  const heading = useId()
+  const number = new Intl.NumberFormat(i18n.language)
+  return <section aria-labelledby={heading}>
+    <h6 id={heading}>{t('advisory.comparison.title')}</h6>
+    <p role="status">{result.pageCount === null ? t('advisory.comparison.unreadable')
+      : t('advisory.comparison.coverage', { pages: number.format(result.pagesRead), total: number.format(result.pageCount) })}</p>
+    {result.partial && <p>{t('advisory.comparison.partial')}</p>}
+    <ol className="pricing-lines">
+      {result.findings.map(({ requirement, finding }) => <li key={finding.number} className="panel bid-panel tender-description">
+        <strong dir="auto">{requirement.requirement}</strong>
+        <p>{t(`advisory.comparison.status.${finding.status}`)}</p>
+        <p><strong>{t('advisory.comparison.reason')}</strong> <bdi lang={language}>{finding.reason}</bdi></p>
+        {requirement.page !== null && requirement.page !== undefined && requirement.quote && <p>
+          <strong>{t('advisory.comparison.tenderPage', { page: number.format(requirement.page) })}</strong>{' '}
+          <q dir="auto">{requirement.quote}</q>
+        </p>}
+        {finding.page !== null && finding.quote && <p>
+          <strong>{t('advisory.comparison.bidPage', { page: number.format(finding.page) })}</strong>{' '}
+          <q dir="auto">{finding.quote}</q>
+        </p>}
+      </li>)}
+    </ol>
   </section>
 }
 

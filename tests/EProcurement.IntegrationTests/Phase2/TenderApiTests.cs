@@ -38,6 +38,8 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     {
         public const string Key = "test-key-for-the-local-advisory-service";
         public List<AdvisoryEvidence> Requests { get; } = [];
+        public List<BidAdvisoryController.ComparisonRequest> ComparisonRequests { get; } = [];
+        public int BidRequests => Requests.Count + ComparisonRequests.Count;
         public List<TechnicalChecklistController.ExtractRequest> ChecklistRequests { get; } = [];
         public HttpStatusCode NextResponse { get; set; } = HttpStatusCode.OK;
 
@@ -56,6 +58,17 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
                 {
                     Content = JsonContent.Create(new TechnicalChecklistController.LocalExtraction("stub", 1, 2, true,
                         [new("Minimum warranty of 24 months", 1, "Warranty: 24 months.", "The document sets the minimum warranty.")])),
+                };
+            }
+            if (request.RequestUri?.AbsolutePath == "/compare-technical")
+            {
+                ComparisonRequests.Add(JsonSerializer.Deserialize<BidAdvisoryController.ComparisonRequest>(bytes,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new BidAdvisoryController.ComparisonResponse("stub", 1, 2, true,
+                        [new(1, "possible_mismatch", "The bid offers 24 months; the checklist requires 36 months.", 2, "Warranty: 24 months."),
+                         new(2, "not_found", "No supporting evidence in the sampled bid text.", null, null)])),
                 };
             }
             Requests.Add(JsonSerializer.Deserialize<AdvisoryEvidence>(bytes, new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
@@ -560,6 +573,11 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var requirements = itemized ? new TenderRequirements("USD", 72.25m,
             [new("Desks", "طاولات", 2.5m, "Unit", "وحدة", null, null), new("Chairs", "كراسٍ", 3, "Unit", "وحدة", null, null)]) : null;
         var pdf = itemized ? "%PDF-1.7 supporting requirements"u8.ToArray() : null;
+        TechnicalRequirement[] checklist =
+        [
+            new("Warranty of at least 36 months", 1, "Warranty minimum is 36 months."),
+            new("Document the product safety standard"),
+        ];
         using var created = await publisher.SendAsync(HttpMethod.Post, tenders,
             new TenderDraftRequest(DateTimeOffset.UtcNow.AddHours(2), [English, Arabic], RequireItemizedQuote: itemized,
                 TechnicalWeight: requirements?.TechnicalWeight));
@@ -574,7 +592,8 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             using var missingItems = await publisher.SendAsync(HttpMethod.Post, $"{tenders}/{draftResponse.Id}/publish");
             Assert.Equal(HttpStatusCode.BadRequest, missingItems.StatusCode);
             using var updated = await publisher.SendAsync(HttpMethod.Patch, $"{tenders}/{draftResponse.Id}",
-                new TenderDraftRequest(null, null, requirements, RequirementsPdf: pdf));
+                new TenderDraftRequest(null, null, requirements, RequirementsPdf: pdf,
+                    ConfirmTechnicalChecklist: new(null, checklist)));
             Assert.Equal(HttpStatusCode.OK, updated.StatusCode);
         }
         var tender = draftResponse;
@@ -685,7 +704,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             sealedProblem.GetProperty("title").GetString());
         Assert.Equal(HttpStatusCode.Conflict, sealedFinancialAdvisory.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, outsiderAdvisory.StatusCode);
-        Assert.Empty(advisory.Requests);
+        Assert.Equal(0, advisory.BidRequests);
         using var prematureEvaluation = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 85 });
         Assert.Equal(HttpStatusCode.Conflict, prematureEvaluation.StatusCode);
         using var sealedDownload = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
@@ -734,11 +753,32 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.True(technicalNotes.Headers.CacheControl?.NoStore);
         Assert.Equal(HttpStatusCode.Conflict, stillSealedFinancialNotes.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, officerNotes.StatusCode);
-        var sentTechnical = Assert.Single(advisory.Requests);
-        Assert.Equal("technical", sentTechnical.Envelope);
-        Assert.Equal(language, sentTechnical.Language);
-        Assert.Equal("%PDF-1.7 alpha technical", Encoding.UTF8.GetString(sentTechnical.Document));
-        Assert.Contains(language == "ar" ? Arabic.Description : English.Description, sentTechnical.Requirements);
+        if (itemized)
+        {
+            Assert.Empty(advisory.Requests);
+            var sent = Assert.Single(advisory.ComparisonRequests);
+            Assert.Equal(language, sent.Language);
+            Assert.Equal(checklist.Select(entry => entry.Requirement), sent.Requirements);
+            Assert.Equal("%PDF-1.7 alpha technical", Encoding.UTF8.GetString(sent.Document));
+            var advice = await technicalNotes.Content.ReadFromJsonAsync<BidAdvisoryController.AdvisoryResult>();
+            Assert.NotNull(advice?.Comparison);
+            Assert.Equal(checklist, advice.Comparison.Findings.Select(row => row.Requirement));
+            Assert.Equal("possible_mismatch", advice.Comparison.Findings[0].Finding.Status);
+            Assert.Equal(2, advice.Comparison.Findings[0].Finding.Page);
+            Assert.Equal("Warranty: 24 months.", advice.Comparison.Findings[0].Finding.Quote);
+            Assert.Contains("36 months", advice.Comparison.Findings[0].Finding.Reason);
+            Assert.Null(advice.Comparison.Findings[1].Finding.Quote);
+            Assert.True(advice.Comparison.Partial);
+        }
+        else
+        {
+            var sent = Assert.Single(advisory.Requests);
+            Assert.Equal("technical", sent.Envelope);
+            Assert.Equal(language, sent.Language);
+            Assert.Equal("%PDF-1.7 alpha technical", Encoding.UTF8.GetString(sent.Document));
+            Assert.Contains(language == "ar" ? Arabic.Description : English.Description, sent.Requirements);
+            Assert.Empty(advisory.ComparisonRequests);
+        }
         using var noFinancialAccess = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids");
         Assert.Equal(HttpStatusCode.Conflict, noFinancialAccess.StatusCode);
 
@@ -840,14 +880,14 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal("%PDF-1.7 alpha financial", await alphaFinancial.Content.ReadAsStringAsync());
         using var failedBidNotes = await reviewer.SendAsync(HttpMethod.Post, $"{financialPath}/bids/{betaReceipt.Id}/advisory");
         Assert.Equal(HttpStatusCode.NotFound, failedBidNotes.StatusCode);
-        Assert.Single(advisory.Requests);
+        Assert.Equal(1, advisory.BidRequests);
         advisory.NextResponse = HttpStatusCode.ServiceUnavailable;
         using var unavailableNotes = await reviewer.SendAsync(HttpMethod.Post, alphaFinancialAdvisory);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, unavailableNotes.StatusCode);
         using var financialNotes = await reviewer.SendAsync(HttpMethod.Post, alphaFinancialAdvisory);
         Assert.Equal(HttpStatusCode.OK, financialNotes.StatusCode);
-        Assert.Equal(3, advisory.Requests.Count);
-        Assert.All(advisory.Requests.Skip(1), request =>
+        Assert.Equal(3, advisory.BidRequests);
+        Assert.All(advisory.Requests.Skip(itemized ? 0 : 1), request =>
         {
             Assert.Equal("financial", request.Envelope);
             Assert.Equal("%PDF-1.7 alpha financial", Encoding.UTF8.GetString(request.Document));
@@ -959,7 +999,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.Forbidden, financialAfterRemoval.StatusCode);
         using var advisoryAfterRemoval = await reviewer.SendAsync(HttpMethod.Post, alphaTechnicalAdvisory);
         Assert.Equal(HttpStatusCode.Forbidden, advisoryAfterRemoval.StatusCode);
-        Assert.Equal(4, advisory.Requests.Count);
+        Assert.Equal(4, advisory.BidRequests);
         await using (var db = CreateDb(fixture.BootstrapConnectionString))
         {
             var publication = await db.AuditLogs.SingleAsync(entry => entry.ResourceId == tender.Id.ToString("D")

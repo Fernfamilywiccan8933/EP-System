@@ -88,6 +88,58 @@ it('requests advisory notes for a released envelope and supports a localized ret
   expect(requests).toEqual(['en', 'ar'])
 })
 
+it('shows advisory reasons and tender and bid sources without entering a compliance decision', async () => {
+  const user = userEvent.setup()
+  const deadline = '2026-01-01T13:00:00Z'
+  const record = `${entityApi}/${tenderId}`
+  const mutations: string[] = []
+  renderApp(`/entity/tenders/${tenderId}`, false, (path, init) => {
+    if (init?.method && init.method !== 'GET') mutations.push(path)
+    if (path === record) return Response.json({
+      id: tenderId, governmentEntityId: entityId, status: 'Published', submissionDeadlineUtc: deadline,
+      publishedAtUtc: deadline, canEdit: false, translations: [],
+    })
+    if (path === `${record}/opening`) return Response.json({
+      technicalOpenedAtUtc: deadline, financialOpenedAtUtc: null, canReviewTechnical: true, canReviewFinancial: false,
+    })
+    if (path === `${record}/opening/technical/bids`) return Response.json({
+      items: [{ id: 'bid', submittedAtUtc: deadline, hasTechnicalDocument: true, evaluation: null }], hasNextPage: false,
+    })
+    if (path === `${record}/opening/technical/bids/bid/advisory`) return Response.json({
+      model: 'local', reviewPoints: [], summary: null, comparison: {
+        pagesRead: 1, pageCount: 3, partial: true, findings: [{
+          requirement: { requirement: 'At least 36 months of warranty', page: 1, quote: 'Warranty minimum: 36 months.' },
+          finding: { number: 1, status: 'possible_mismatch', reason: 'The bid offers 24 months, below the required 36.',
+            page: 2, quote: 'Warranty offered: 24 months.' },
+        }, {
+          requirement: { requirement: 'Document the safety standard' },
+          finding: { number: 2, status: 'not_found', reason: 'No supporting evidence was found in the sampled bid text.',
+            page: null, quote: null },
+        }],
+      },
+    })
+    return new Response(null, { status: 404 })
+  })
+
+  const advisory = within(await screen.findByRole('region', { name: 'AI advisory' }))
+  await user.click(advisory.getByRole('button', { name: 'Generate review notes' }))
+  const comparison = within(await advisory.findByRole('region', { name: 'Technical checklist comparison' }))
+  expect(comparison.getByText('Possible mismatch')).toBeInTheDocument()
+  expect(comparison.getByText('Tender PDF page 1')).toBeInTheDocument()
+  expect(comparison.getByText('Bid PDF page 2')).toBeInTheDocument()
+  expect(comparison.getByText('The bid offers 24 months, below the required 36.')).toBeInTheDocument()
+  expect(comparison.getByText('Evidence not found in sampled text')).toBeInTheDocument()
+  expect(comparison.getAllByText('Why it was flagged')).toHaveLength(2)
+  expect(comparison.getByRole('status')).toHaveTextContent('1 of 3')
+  expect(screen.getByLabelText('Technical compliance')).toHaveValue('')
+
+  await user.click(screen.getByRole('button', { name: 'Arabic' }))
+  expect(document.documentElement.dir).toBe('rtl')
+  expect(await comparison.findByText('تعارض محتمل')).toBeInTheDocument()
+  expect(comparison.getAllByText('سبب الملاحظة')).toHaveLength(2)
+  expect(mutations).toEqual([`${record}/opening/technical/bids/bid/advisory`])
+})
+
 it('shows checklist evidence, requires confirmation, and saves the publisher’s edit', async () => {
   const user = userEvent.setup()
   const deadline = new Date(Date.now() + 7200000).toISOString()

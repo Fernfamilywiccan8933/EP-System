@@ -1,6 +1,6 @@
 import { apiFetch } from './httpClient'
 import type { BidQuote } from './bidApi'
-import type { TenderPage } from './tenderApi'
+import type { TechnicalRequirement, TenderPage } from './tenderApi'
 
 export type OpeningStatus = {
   technicalOpenedAtUtc: string | null
@@ -16,7 +16,17 @@ export type OpeningStatus = {
 export type CommitteeMember = { membershipId: string; email: string; canReviewTechnical: boolean; canReviewFinancial: boolean }
 export type TechnicalEvaluation = { passed: boolean; qualityScore: number | null; notes: string }
 export type FinancialEvaluation = { price: number; notes: string }
-export type AdvisoryResult = { model: string; summary: string; reviewPoints: string[] }
+export type TechnicalComparison = {
+  pagesRead: number; pageCount: number | null; partial: boolean
+  findings: {
+    requirement: TechnicalRequirement
+    finding: {
+      number: number; status: 'evidence_found' | 'possible_mismatch' | 'not_found' | 'needs_review'
+      reason: string; page: number | null; quote: string | null
+    }
+  }[]
+}
+export type AdvisoryResult = { model: string; summary: string | null; reviewPoints: string[]; comparison?: TechnicalComparison | null }
 type SubmittedBid = { id: string; submittedAtUtc: string }
 export type TechnicalBid = SubmittedBid & { hasTechnicalDocument: boolean; evaluation: TechnicalEvaluation | null }
 export type FinancialBid = SubmittedBid & { hasFinancialDocument: boolean; evaluation: FinancialEvaluation | null; quote?: BidQuote | null }

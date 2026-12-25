@@ -78,7 +78,22 @@
     "disclaimer": "Review suggestions for this released envelope. They do not affect official scores, rankings, or awards.",
     "generate": "Generate review notes",
     "demo": "Demo provider",
-    "local": "Local model · Verify these notes against the original document."
+    "local": "Local model · Verify these notes against the original document.",
+    "comparison": {
+      "title": "Technical checklist comparison",
+      "reason": "Why it was flagged",
+      "tenderPage": "Tender PDF page {{page}}",
+      "bidPage": "Bid PDF page {{page}}",
+      "coverage": "Readable text sampled from {{pages}} of {{total}} bid PDF pages.",
+      "unreadable": "Text could not be read from the bid PDF. Review it manually.",
+      "partial": "The PDF was only partially readable or sampled. Check the full bid before recording your evaluation.",
+      "status": {
+        "evidence_found": "Evidence found",
+        "possible_mismatch": "Possible mismatch",
+        "not_found": "Evidence not found in sampled text",
+        "needs_review": "Manual review needed"
+      }
+    }
   },
   "evaluation": {
     "heading": "Opening and evaluation",

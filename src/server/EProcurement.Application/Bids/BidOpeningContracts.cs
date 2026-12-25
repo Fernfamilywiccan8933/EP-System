@@ -8,7 +8,8 @@ public sealed record AssignCommitteeMemberRequest([Required, EmailAddress, Strin
 public sealed record TenderCommitteeMemberResponse(Guid MembershipId, string Email, bool CanReviewTechnical, bool CanReviewFinancial);
 public sealed record TechnicalOpeningResponse(DateTimeOffset? OpenedAtUtc);
 public sealed record TechnicalBidResponse(Guid Id, DateTimeOffset SubmittedAtUtc, bool HasTechnicalDocument, TechnicalEvaluationResponse? Evaluation);
-public sealed record AdvisoryEvidence(string Envelope, string Language, byte[] Document, string Requirements);
+public sealed record AdvisoryEvidence(string Envelope, string Language, byte[] Document, string Requirements,
+    IReadOnlyList<TechnicalRequirement>? TechnicalChecklist = null);
 
 public interface IBidOpeningService
 {

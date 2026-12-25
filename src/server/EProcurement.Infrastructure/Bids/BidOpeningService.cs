@@ -161,15 +161,15 @@ internal sealed class BidOpeningService(
             .Select(t => new { t.RequirementsJson, t.TechnicalChecklistJson, Description = t.Translations
                 .Where(translation => translation.Language == language).Select(translation => translation.Description).FirstOrDefault() })
             .SingleAsync(cancellationToken);
+        var checklist = envelope == BidEnvelope.Technical ? TenderService.ReadTechnicalChecklist(tender.TechnicalChecklistJson) : null;
+        var file = await DownloadAsync(document, bidId, actor, entityId, tenderId, cancellationToken, purpose: "advisory");
+        if (checklist is { Count: > 0 })
+            return new AdvisoryEvidence("technical", language, file.Content, "", checklist);
+
         var arabic = language == "ar";
         var items = TenderService.ReadRequirements(tender.RequirementsJson)?.Items.Select(item => FormattableString.Invariant(
             $"{(arabic ? item.NameAr : item.NameEn)}: {item.Quantity} {(arabic ? item.UnitAr : item.UnitEn)}. {(arabic ? item.DescriptionAr : item.DescriptionEn)}")) ?? [];
-        var checklist = envelope == BidEnvelope.Technical
-            ? TenderService.ReadTechnicalChecklist(tender.TechnicalChecklistJson)?.Select(item =>
-                item.Page is { } page ? FormattableString.Invariant($"[Tender PDF p. {page}] {item.Requirement}") : item.Requirement)
-            : null;
-        var requirements = string.Join("\n", (checklist ?? []).Concat(items.Prepend(tender.Description ?? "")));
-        var file = await DownloadAsync(document, bidId, actor, entityId, tenderId, cancellationToken, purpose: "advisory");
+        var requirements = string.Join("\n", items.Prepend(tender.Description ?? ""));
         return new AdvisoryEvidence(envelope == BidEnvelope.Technical ? "technical" : "financial", language,
             file.Content, requirements[..Math.Min(requirements.Length, 6000)]);
     }

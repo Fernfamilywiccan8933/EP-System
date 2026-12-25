@@ -4,7 +4,9 @@ Assigned reviewers can request notes for a released PDF from the tender's **Open
 
 The API sends one eligible PDF and up to 6,000 characters of published tender requirements in the selected interface language. FastAPI extracts text from up to five pages, with a 6,000-character limit, before calling Ollama. Scans without selectable text need manual review. Advisory notes are displayed for the current review session. The API audits document access with the purpose `advisory`. Official scores, rankings, and awards are managed by their existing workflows.
 
-For draft checklists, the service samples up to twelve pages of the publisher's PDF with a 7,000-character limit. It keeps suggestions with a source quote found on the stated PDF page and reports partial coverage. The publisher confirms the saved checklist. Technical bid advisory includes the confirmed checklist alongside the tender's existing context.
+For draft checklists, the service samples up to twelve pages of the publisher's PDF with a 7,000-character limit. It keeps suggestions with a source quote found on the stated PDF page and reports partial coverage. The publisher confirms the saved checklist.
+
+Once the technical envelope is released, **Generate review notes** compares the bid's readable text with each confirmed checklist entry. Each finding includes a reason. Cited findings display a verified bid quote and PDF page, and display the original tender quote when the confirmed entry has one. The comparison samples up to twelve pages and 7,000 characters from the bid. Missing evidence applies to the sample, and unreadable documents or unverified citations require manual review. Tenders without a confirmed checklist and financial envelopes use the general notes workflow. The reviewer still records the official technical evaluation.
 
 ## Run locally on Windows
 
