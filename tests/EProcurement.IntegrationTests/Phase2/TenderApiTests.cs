@@ -733,7 +733,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.Conflict, sealedFinancialAdvisory.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, outsiderAdvisory.StatusCode);
         Assert.Equal(0, advisory.BidRequests);
-        using var prematureEvaluation = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 85 });
+        using var prematureEvaluation = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { qualityScore = 85 });
         Assert.Equal(HttpStatusCode.Conflict, prematureEvaluation.StatusCode);
         using var sealedDownload = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
         Assert.Equal(HttpStatusCode.Conflict, sealedDownload.StatusCode);
@@ -826,17 +826,23 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             await uow.CommitAsync();
         }
 
-        using var officerCannotEvaluate = await openingOfficer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 85 });
+        using var officerCannotEvaluate = await openingOfficer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { qualityScore = 85 });
         Assert.Equal(HttpStatusCode.Forbidden, officerCannotEvaluate.StatusCode);
-        using var invalidQuality = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 101 });
+        using var invalidQuality = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { qualityScore = 101 });
         Assert.Equal(HttpStatusCode.BadRequest, invalidQuality.StatusCode);
-        using var pass = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { passed = true, qualityScore = 85.25m, notes = "Compliant" });
+        using var invalidPrecision = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { qualityScore = 70.001m });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidPrecision.StatusCode);
+        var alphaScore = !itemized && !tied ? 70m : 85.25m;
+        using var pass = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { qualityScore = alphaScore, notes = "Compliant" });
         Assert.Equal(HttpStatusCode.OK, pass.StatusCode);
+        var savedPass = (await pass.Content.ReadFromJsonAsync<TechnicalEvaluationResponse>())!;
+        Assert.True(savedPass.Passed);
+        Assert.Equal(alphaScore, savedPass.QualityScore);
         using var partialOpen = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
         Assert.Equal(HttpStatusCode.Conflict, partialOpen.StatusCode);
         if (tied)
         {
-            using var secondPass = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview, new { passed = true, qualityScore = 85.25m });
+            using var secondPass = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview, new { qualityScore = alphaScore });
             Assert.Equal(HttpStatusCode.OK, secondPass.StatusCode);
             using var released = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
             Assert.Equal(HttpStatusCode.OK, released.StatusCode);
@@ -858,8 +864,20 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             Assert.Empty((await ReadTenderPageAsync<AwardNotification>(alpha.Session, alphaInbox)).Items);
             return;
         }
-        using var fail = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview, new { passed = false, notes = "Missing requirement" });
+        using var fail = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview, new { passed = true, qualityScore = 69.99m, notes = "Below the passing mark" });
         Assert.Equal(HttpStatusCode.OK, fail.StatusCode);
+        var savedFail = (await fail.Content.ReadFromJsonAsync<TechnicalEvaluationResponse>())!;
+        Assert.False(savedFail.Passed);
+        Assert.Equal(69.99m, savedFail.QualityScore);
+        if (!itemized)
+        {
+            using var bothFailed = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { qualityScore = 0 });
+            Assert.Equal(HttpStatusCode.OK, bothFailed.StatusCode);
+            using var financialStillSealed = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
+            Assert.Equal(HttpStatusCode.Conflict, financialStillSealed.StatusCode);
+            using var restoredPass = await reviewer.SendAsync(HttpMethod.Put, alphaTechnicalReview, new { qualityScore = alphaScore });
+            Assert.Equal(HttpStatusCode.OK, restoredPass.StatusCode);
+        }
         using var forbiddenFinancialRelease = await reviewer.SendAsync(HttpMethod.Post, financialPath, new { currency = "USD" });
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenFinancialRelease.StatusCode);
         if (itemized)
@@ -887,7 +905,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.OK, restoreRoles.StatusCode);
 
         using var changePassedAfterRelease = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview,
-            new { passed = true, qualityScore = 90 });
+            new { qualityScore = 90 });
         Assert.Equal(HttpStatusCode.Conflict, changePassedAfterRelease.StatusCode);
         using var reopenFinancial = await openingOfficer.SendAsync(HttpMethod.Post, financialPath, new { currency = "EUR" });
         Assert.Equal(financialStatus, await reopenFinancial.Content.ReadFromJsonAsync<EvaluationWorkspaceResponse>());
@@ -903,6 +921,9 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(HttpStatusCode.Conflict, incompleteScoring.StatusCode);
         using var betaSealed = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{betaReceipt.Id}/document");
         Assert.Equal(HttpStatusCode.NotFound, betaSealed.StatusCode);
+        using var failedBidFinancialReview = await reviewer.SendAsync(HttpMethod.Put,
+            $"{financialPath}/bids/{betaReceipt.Id}/evaluation", new { price = 100m });
+        Assert.Equal(HttpStatusCode.NotFound, failedBidFinancialReview.StatusCode);
         using var alphaFinancial = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{alphaReceipt.Id}/document");
         Assert.Equal(HttpStatusCode.OK, alphaFinancial.StatusCode);
         Assert.Equal("%PDF-1.7 alpha financial", await alphaFinancial.Content.ReadAsStringAsync());
@@ -943,7 +964,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(alphaReceipt.Id, winner.BidId);
         Assert.Equal(total, winner.Price);
         Assert.Equal(100m, winner.PriceScore);
-        Assert.Equal(itemized ? 89.3431m : 91.15m, winner.TotalScore);
+        Assert.Equal(itemized ? 89.3431m : 82m, winner.TotalScore);
         using var lookup = await scoringOfficer.SendAsync(HttpMethod.Get, scoringPath);
         Assert.Equal(HttpStatusCode.OK, lookup.StatusCode);
         using var afterScoring = await reviewer.SendAsync(HttpMethod.Put, $"{financialPath}/bids/{alphaReceipt.Id}/evaluation",

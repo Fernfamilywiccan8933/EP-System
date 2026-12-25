@@ -204,7 +204,7 @@ The audit log records assignments, removals, releases, evaluations, and authoriz
 
 Open a published tender under **Entity tenders** and look for **Opening and evaluation**. The screen shows actions available to the opening officer, committee manager, or assigned reviewer.
 
-- The demo uses the same criteria on every tender. Reviewers mark technical compliance as pass or fail and enter a quality score from 0 to 100 for a passing bid. The committee keeps a single current review per bid and can revise it until financial opening. Each save is audited.
+- Reviewers enter a technical score from 0 to 100 for each bid. A score of 70 or higher passes, and the actual score is used with the published weight in the official ranking. Reviewers can revise the score until financial opening. Each save is audited.
 - Financial opening requires a saved decision on every final bid and at least one pass. The opening officer enters one three-letter currency code for the tender. The release locks the technical reviews. Only technically passing bids can appear in the financial list or yield a financial PDF.
 - Assigned reviewers confirm the submitted itemized total and can add notes. For legacy tenders without items, they enter the quoted price manually.
 
@@ -212,7 +212,7 @@ Open a published tender under **Entity tenders** and look for **Opening and eval
 
 - In **Create tender** or **Edit draft**, add item names and units in English and Arabic, quantities, specifications, and a currency. A supporting PDF up to 5 MiB is optional. Publication freezes the items, PDF, currency, and scoring weights. The web form requires items before publishing new tenders.
 - Suppliers upload the existing technical and financial envelopes and quote a tax- and delivery-inclusive unit price for every item. The API rounds each quantity × unit-price line to two decimal places, then sums the lines. Prices stay encrypted until released to the assigned reviewers for bids that passed technical evaluation. Suppliers can see their own quote on the receipt.
-- Before publication, enter the technical and financial percentages. Each can range from 0 to 100 with up to two decimal places, and the two must total 100. The default is 60/40. Publication locks the weights. Technical compliance remains pass/fail, including when the technical scoring weight is zero. After financial reviewers confirm all passing bids’ totals, an **Award officer** can run official scoring. An officer who recorded a technical or financial evaluation on the tender cannot record its award.
+- Before publication, enter the technical and financial percentages. Each can range from 0 to 100 with up to two decimal places, and the two must total 100. The default is 60/40. Publication locks the weights. The passing mark is 70 even when the technical scoring weight is zero. After financial reviewers confirm all passing bids’ totals, an **Award officer** can run official scoring. An officer who recorded a technical or financial evaluation on the tender cannot record its award.
 - The lowest eligible bid total earns 100 price points. Other passing bids receive `100 × lowest eligible total ÷ bid total`. The API adds the two weighted scores and rounds the total to four decimals. Equal totals share a rank. The audit log records the scoring run and the saved ranking locks financial review.
 - Tenders that were already published without items keep their existing financial review flow and use 60/40. The scoring run does not issue an award.
 

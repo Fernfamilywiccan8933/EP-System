@@ -10,6 +10,7 @@ import { shortReference } from '../../components/shortReference'
 import type { TenderRequirements } from '../../api/tenderApi'
 import { QuoteSummary } from './TenderRequirements'
 import { TenderDate } from './TenderElements'
+import { normalizeDecimalInput } from './tenderPricing'
 
 export function TenderEvaluationPanel({ entityId, tenderId, deadline, now, requirements }: {
   entityId: string; tenderId: string; deadline: string; now: number; requirements?: TenderRequirements | null
@@ -84,7 +85,8 @@ export function TenderEvaluationPanel({ entityId, tenderId, deadline, now, requi
       </div>
     </dialog>
     <Feedback {...action} />
-    {opening.canReviewTechnical && opening.technicalOpenedAtUtc && <TechnicalPanel api={api} locked={Boolean(opening.financialOpenedAtUtc)} />}
+    {opening.canReviewTechnical && opening.technicalOpenedAtUtc && <TechnicalPanel api={api}
+      passingScore={opening.technicalPassingScore} locked={Boolean(opening.financialOpenedAtUtc)} />}
     {opening.canReviewFinancial && opening.financialOpenedAtUtc && opening.currency && <FinancialPanel api={api} currency={opening.currency} requirements={requirements} locked={Boolean(opening.financialReviewsLocked)} />}
   </section>
 }
@@ -156,20 +158,22 @@ function CommitteePanel({ api }: { api: EvaluationApi }) {
   </section>
 }
 
-function TechnicalPanel({ api, locked }: { api: EvaluationApi; locked: boolean }) {
-  const { t } = useTranslation()
+function TechnicalPanel({ api, locked, passingScore }: { api: EvaluationApi; locked: boolean; passingScore: number }) {
+  const { t, i18n } = useTranslation()
   const [page, setPage] = useState(1)
   const load = useCallback((signal: AbortSignal) => api.technicalBids(page, signal), [api, page])
   const { state, retry, updateData } = useApiRequest(load)
   const label = t('evaluation.technicalReviews')
   return <section className="panel bid-panel">
     <h3>{label}</h3>
-    <p>{t(locked ? 'evaluation.technicalLocked' : 'evaluation.technicalHint')}</p>
+    <p>{locked ? t('evaluation.technicalLocked') : t('evaluation.technicalHint', {
+      score: new Intl.NumberFormat(i18n.language).format(passingScore),
+    })}</p>
     {state.status === 'loading' && <LoadingPanel />}
     {state.status === 'failed' && <RequestError retry={retry} />}
     {state.status === 'loaded' && <>
       {state.data.items.length === 0 && <p>{t('evaluation.noBids')}</p>}
-      {state.data.items.map(bid => <TechnicalRow key={bid.id} api={api} bid={bid} locked={locked} save={async evaluation => {
+      {state.data.items.map(bid => <TechnicalRow key={bid.id} api={api} bid={bid} locked={locked} passingScore={passingScore} save={async evaluation => {
         const result = await api.saveTechnical(bid.id, evaluation)
         updateData(data => ({ ...data, items: data.items.map(row => row.id === bid.id ? { ...row, evaluation: result } : row) }))
       }} />)}
@@ -204,39 +208,44 @@ function FinancialPanel({ api, currency, requirements, locked }: {
   </section>
 }
 
-function TechnicalRow({ api, bid, locked, save }: {
-  api: EvaluationApi; bid: TechnicalBid; locked: boolean; save: (value: NonNullable<TechnicalBid['evaluation']>) => Promise<void>
+function TechnicalRow({ api, bid, locked, passingScore, save }: {
+  api: EvaluationApi; bid: TechnicalBid; locked: boolean; passingScore: number
+  save: (value: { qualityScore: number; notes: string }) => Promise<void>
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = useId()
-  const [result, setResult] = useState(bid.evaluation ? bid.evaluation.passed ? 'pass' : 'fail' : '')
+  const formatter = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 })
+  const [scoreInput, setScoreInput] = useState(bid.evaluation?.qualityScore?.toString() ?? '')
+  const [scoreError, setScoreError] = useState(false)
+  const normalized = normalizeDecimalInput(scoreInput.trim())
+  const score = /^\d{1,3}(\.\d{1,2})?$/.test(normalized) && Number(normalized) <= 100 ? Number(normalized) : undefined
   const action = useEvaluationAction()
+  const evaluation = bid.evaluation
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (score === undefined) {
+      setScoreError(true)
+      event.currentTarget.querySelector<HTMLInputElement>('input[name="score"]')?.focus()
+      return
+    }
     const fields = new FormData(event.currentTarget)
-    void action.run(() => save({
-      passed: result === 'pass', qualityScore: result === 'pass' ? Number(fields.get('score')) : null,
-      notes: String(fields.get('notes')),
-    }))
+    void action.run(() => save({ qualityScore: score, notes: String(fields.get('notes')) }))
   }
   return <article className="panel bid-panel">
     <BidSummary api={api} bid={bid} envelope="technical" available={bid.hasTechnicalDocument} />
-    {locked ? <p>{bid.evaluation?.passed ? `${t('evaluation.pass')} · ${bid.evaluation.qualityScore} / 100` : t('evaluation.fail')}</p> : (
+    {locked ? evaluation && <p>
+      {t(evaluation.passed ? 'evaluation.pass' : 'evaluation.fail')}
+      {evaluation.qualityScore !== null && <> · {formatter.format(evaluation.qualityScore)} / {formatter.format(100)}</>}
+    </p> : (
       <form className="bid-panel" onSubmit={submit}>
-        <div className="form-grid">
-          <div className="form-field">
-            <label htmlFor={`${id}-result`}>{t('evaluation.compliance')}</label>
-            <select id={`${id}-result`} className="form-field__input" value={result} required onChange={event => setResult(event.target.value)}>
-              <option value="">{t('evaluation.select')}</option>
-              <option value="pass" disabled={!bid.hasTechnicalDocument}>{t('evaluation.pass')}</option>
-              <option value="fail">{t('evaluation.fail')}</option>
-            </select>
-          </div>
-          {result === 'pass' && <div className="form-field">
-            <label htmlFor={`${id}-score`}>{t('evaluation.quality')}</label>
-            <input id={`${id}-score`} name="score" type="number" min="0" max="100" step="0.01" required
-              className="form-field__input" defaultValue={bid.evaluation?.qualityScore ?? ''} />
-          </div>}
+        <div className="form-field">
+          <label htmlFor={`${id}-score`}>{t('evaluation.quality')}</label>
+          <input id={`${id}-score`} name="score" inputMode="decimal" dir="ltr" className="form-field__input" value={scoreInput}
+            aria-invalid={scoreError || undefined}
+            aria-describedby={scoreError ? `${id}-score-error` : undefined}
+            onChange={event => { setScoreInput(event.currentTarget.value); setScoreError(false) }} />
+          {scoreError && <p role="alert" className="form-card__error" id={`${id}-score-error`}>{t('evaluation.scoreInvalid')}</p>}
+          {score !== undefined && <p role="status">{t(score >= passingScore ? 'evaluation.scorePass' : 'evaluation.scoreFail')}</p>}
         </div>
         <Notes id={`${id}-notes`} value={bid.evaluation?.notes} />
         <button className="btn btn--primary" disabled={action.busy}>{t('evaluation.save')}</button>

@@ -59,6 +59,7 @@ it('requests advisory notes for a released envelope and supports a localized ret
     })
     if (path === `${record}/opening`) return Response.json({
       technicalOpenedAtUtc: deadline, financialOpenedAtUtc: null, canReviewTechnical: true, canReviewFinancial: false,
+      technicalPassingScore: 70,
     })
     if (path === `${record}/opening/technical/bids`) return Response.json({
       items: [{ id: 'bid', submittedAtUtc: deadline, hasTechnicalDocument: true, evaluation: null }], hasNextPage: false,
@@ -101,6 +102,7 @@ it('shows advisory reasons and tender and bid sources without entering a complia
     })
     if (path === `${record}/opening`) return Response.json({
       technicalOpenedAtUtc: deadline, financialOpenedAtUtc: null, canReviewTechnical: true, canReviewFinancial: false,
+      technicalPassingScore: 70,
     })
     if (path === `${record}/opening/technical/bids`) return Response.json({
       items: [{ id: 'bid', submittedAtUtc: deadline, hasTechnicalDocument: true, evaluation: null }], hasNextPage: false,
@@ -131,13 +133,58 @@ it('shows advisory reasons and tender and bid sources without entering a complia
   expect(comparison.getByText('Evidence not found in sampled text')).toBeInTheDocument()
   expect(comparison.getAllByText('Why it was flagged')).toHaveLength(2)
   expect(comparison.getByRole('status')).toHaveTextContent('1 of 3')
-  expect(screen.getByLabelText('Technical compliance')).toHaveValue('')
+  expect(screen.getByLabelText('Technical score (0–100)')).toHaveValue('')
 
   await user.click(screen.getByRole('button', { name: 'Arabic' }))
   expect(document.documentElement.dir).toBe('rtl')
   expect(await comparison.findByText('تعارض محتمل')).toBeInTheDocument()
   expect(comparison.getAllByText('سبب الملاحظة')).toHaveLength(2)
   expect(mutations).toEqual([`${record}/opening/technical/bids/bid/advisory`])
+})
+
+it('uses 70 as the passing mark and saves the reviewer’s numeric score in both languages', async () => {
+  const user = userEvent.setup()
+  const deadline = '2026-01-01T13:00:00Z'
+  const record = `${entityApi}/${tenderId}`
+  const writes: { qualityScore: number; notes: string }[] = []
+  renderApp(`/entity/tenders/${tenderId}`, false, (path, init) => {
+    if (path === record) return Response.json({
+      id: tenderId, governmentEntityId: entityId, status: 'Published', submissionDeadlineUtc: deadline,
+      publishedAtUtc: deadline, canEdit: false, translations: [],
+    })
+    if (path === `${record}/opening`) return Response.json({
+      technicalOpenedAtUtc: deadline, financialOpenedAtUtc: null, canReviewTechnical: true,
+      canReviewFinancial: false, technicalPassingScore: 70,
+    })
+    if (path === `${record}/opening/technical/bids`) return Response.json({
+      items: [{ id: 'bid', submittedAtUtc: deadline, hasTechnicalDocument: true, evaluation: null }], hasNextPage: false,
+    })
+    if (path === `${record}/opening/technical/bids/bid/evaluation` && init?.method === 'PUT') {
+      const body = JSON.parse(String(init.body)) as typeof writes[number]
+      writes.push(body)
+      return Response.json({ ...body, passed: body.qualityScore >= 70 })
+    }
+    return new Response(null, { status: 404 })
+  })
+
+  const input = await screen.findByLabelText('Technical score (0–100)', {}, { timeout: 5000 })
+  expect(screen.getByText('Enter a technical score from 0 to 100. A score of 70 or higher passes.')).toBeInTheDocument()
+  const review = within(input.closest('form')!)
+  await user.click(review.getByRole('button', { name: 'Save evaluation' }))
+  expect(input).toHaveFocus()
+  expect(input).toHaveAttribute('aria-invalid', 'true')
+  expect(writes).toEqual([])
+
+  fireEvent.change(input, { target: { value: '69.99' } })
+  expect(review.getByRole('status')).toHaveTextContent('The financial envelope stays sealed.')
+  await user.click(review.getByRole('button', { name: 'Save evaluation' }))
+  await waitFor(() => expect(writes).toEqual([{ qualityScore: 69.99, notes: '' }]))
+
+  await user.click(screen.getByRole('button', { name: 'Arabic' }))
+  fireEvent.change(input, { target: { value: '٧٠' } })
+  expect(review.getByRole('status')).toHaveTextContent('تجتاز هذه الدرجة التقييم الفني.')
+  await user.click(review.getByRole('button', { name: 'حفظ التقييم' }))
+  await waitFor(() => expect(writes).toEqual([{ qualityScore: 69.99, notes: '' }, { qualityScore: 70, notes: '' }]))
 })
 
 it('appends only confirmed PDF items to a new tender with existing pricing rows', async () => {

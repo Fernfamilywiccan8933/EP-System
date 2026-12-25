@@ -1,16 +1,18 @@
 using System.ComponentModel.DataAnnotations;
 using EProcurement.Application.Tenders;
+using EProcurement.Domain.Bids;
 
 namespace EProcurement.Application.Bids;
 
-public sealed record TechnicalEvaluationRequest([Required] bool? Passed, decimal? QualityScore, [StringLength(2000)] string? Notes);
+public sealed record TechnicalEvaluationRequest(decimal? QualityScore, [StringLength(2000)] string? Notes);
 public sealed record FinancialEvaluationRequest(decimal? Price, [StringLength(2000)] string? Notes);
 public sealed record OpenFinancialRequest([RegularExpression("^[A-Za-z]{3}$")] string? Currency);
 public sealed record TechnicalEvaluationResponse(bool Passed, decimal? QualityScore, string Notes);
 public sealed record FinancialEvaluationResponse(decimal Price, string Notes);
 public sealed record FinancialBidResponse(Guid Id, DateTimeOffset SubmittedAtUtc, bool HasFinancialDocument, FinancialEvaluationResponse? Evaluation, BidQuote? Quote = null);
 public sealed record EvaluationWorkspaceResponse(DateTimeOffset? TechnicalOpenedAtUtc, DateTimeOffset? FinancialOpenedAtUtc, string? Currency,
-    bool CanReviewTechnical, bool CanReviewFinancial, bool CanOpen, bool CanManageCommittee, string? TenderCurrency = null, bool FinancialReviewsLocked = false);
+    bool CanReviewTechnical, bool CanReviewFinancial, bool CanOpen, bool CanManageCommittee, string? TenderCurrency = null,
+    bool FinancialReviewsLocked = false, int TechnicalPassingScore = TechnicalBidEvaluation.PassingScore);
 
 public interface IBidEvaluationService
 {

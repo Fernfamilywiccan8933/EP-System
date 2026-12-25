@@ -291,7 +291,7 @@ namespace EProcurement.Infrastructure.Migrations
 
                     b.ToTable("TechnicalBidEvaluations", null, t =>
                         {
-                            t.HasCheckConstraint("CK_TechnicalBidEvaluations_Quality", "(\"Passed\" AND \"QualityScore\" IS NOT NULL AND \"QualityScore\" BETWEEN 0 AND 100) OR (NOT \"Passed\" AND \"QualityScore\" IS NULL)");
+                            t.HasCheckConstraint("CK_TechnicalBidEvaluations_Quality", "(\"QualityScore\" IS NOT NULL AND \"QualityScore\" BETWEEN 0 AND 100) OR (NOT \"Passed\" AND \"QualityScore\" IS NULL)");
                         });
                 });
 

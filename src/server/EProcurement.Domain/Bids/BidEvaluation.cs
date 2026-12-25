@@ -2,6 +2,8 @@ namespace EProcurement.Domain.Bids;
 
 public sealed class TechnicalBidEvaluation
 {
+    public const int PassingScore = 70;
+
     public Guid GovernmentEntityId { get; init; }
     public Guid TenderId { get; init; }
     public Guid BidId { get; init; }

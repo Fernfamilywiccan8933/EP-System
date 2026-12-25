@@ -244,15 +244,14 @@ internal sealed class BidOpeningService(
         if (await FinancialOpeningFor(entityId, tenderId).AnyAsync(cancellationToken))
             throw new AppException(409, ErrorCodes.TechnicalEvaluationLocked, "Technical evaluations are locked after financial opening.");
 
-        if (evaluation.Passed is null || (evaluation.Passed.Value
-            ? evaluation.QualityScore is not { } score || score < 0 || score > 100 || decimal.Round(score, 2) != score
-            : evaluation.QualityScore is not null))
+        if (evaluation.QualityScore is not { } score || score < 0 || score > 100 || decimal.Round(score, 2) != score)
         {
-            throw new AppException(400, ErrorCodes.TechnicalEvaluationInvalid, "For a passing bid, enter a quality score from 0 to 100 with up to two decimal places.");
+            throw new AppException(400, ErrorCodes.TechnicalEvaluationInvalid, "Enter a technical score from 0 to 100 with up to two decimal places.");
         }
 
+        var passed = score >= TechnicalBidEvaluation.PassingScore;
         var bid = await BidFor(entityId, tenderId).SingleOrDefaultAsync(bid => bid.Id == bidId, cancellationToken) ?? throw NotFound();
-        if (evaluation.Passed.Value && !await DocumentsFor(bid, BidEnvelope.Technical).AnyAsync(cancellationToken))
+        if (passed && !await DocumentsFor(bid, BidEnvelope.Technical).AnyAsync(cancellationToken))
             throw new AppException(409, ErrorCodes.EvaluationFileRequired, "The file must be available before recording this evaluation.");
 
         var saved = await TechnicalEvaluationsFor(entityId, tenderId).SingleOrDefaultAsync(item => item.BidId == bidId, cancellationToken);
@@ -261,12 +260,13 @@ internal sealed class BidOpeningService(
             saved = new TechnicalBidEvaluation { GovernmentEntityId = entityId, TenderId = tenderId, BidId = bidId };
             db.TechnicalBidEvaluations.Add(saved);
         }
-        saved.Passed = evaluation.Passed.Value;
-        saved.QualityScore = evaluation.QualityScore;
+        saved.Passed = passed;
+        saved.QualityScore = score;
         saved.Notes = evaluation.Notes?.Trim() ?? "";
         saved.ReviewerUserId = actor;
         saved.RecordedAtUtc = clock.GetUtcNow();
-        StageAudit(AuditActions.Entity.TechnicalEvaluationRecorded, nameof(Bid), bidId, actor, entityId, new { tenderId, saved.Passed });
+        StageAudit(AuditActions.Entity.TechnicalEvaluationRecorded, nameof(Bid), bidId, actor, entityId,
+            new { tenderId, saved.Passed, saved.QualityScore, passingScore = TechnicalBidEvaluation.PassingScore });
         await db.SaveChangesAsync(cancellationToken);
         return new TechnicalEvaluationResponse(saved.Passed, saved.QualityScore, saved.Notes);
     }

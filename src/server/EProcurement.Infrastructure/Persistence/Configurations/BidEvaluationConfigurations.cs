@@ -10,7 +10,7 @@ public sealed class TechnicalBidEvaluationConfiguration : IEntityTypeConfigurati
     public void Configure(EntityTypeBuilder<TechnicalBidEvaluation> builder)
     {
         builder.ToTable("TechnicalBidEvaluations", table => table.HasCheckConstraint("CK_TechnicalBidEvaluations_Quality",
-            """("Passed" AND "QualityScore" IS NOT NULL AND "QualityScore" BETWEEN 0 AND 100) OR (NOT "Passed" AND "QualityScore" IS NULL)"""));
+            """("QualityScore" IS NOT NULL AND "QualityScore" BETWEEN 0 AND 100) OR (NOT "Passed" AND "QualityScore" IS NULL)"""));
         builder.HasKey(evaluation => new { evaluation.GovernmentEntityId, evaluation.TenderId, evaluation.BidId });
         builder.HasOne<Bid>().WithMany()
             .HasForeignKey(evaluation => new { evaluation.GovernmentEntityId, evaluation.TenderId, evaluation.BidId })

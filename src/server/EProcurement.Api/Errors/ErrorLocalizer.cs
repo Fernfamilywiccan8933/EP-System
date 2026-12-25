@@ -32,7 +32,7 @@ public static class ErrorLocalizer
             ErrorCodes.BidDocumentTooLarge => arabic ? "يجب ألا يتجاوز حجم المستند 5 ميبي بايت." : "Bid documents must be 5 MiB or smaller.",
             ErrorCodes.BidDocumentStorageUnavailable => arabic ? "خدمة تخزين مستندات العروض غير متاحة." : "Bid document storage is unavailable.",
             ErrorCodes.TechnicalEvaluationLocked => arabic ? "أُغلقت التقييمات الفنية بعد فتح المغلفات المالية." : "Technical evaluations are locked after financial opening.",
-            ErrorCodes.TechnicalEvaluationInvalid => arabic ? "أدخل للعرض الناجح درجة جودة من ٠ إلى ١٠٠ بمنزلتين عشريتين كحد أقصى." : "For a passing bid, enter a quality score from 0 to 100 with up to two decimal places.",
+            ErrorCodes.TechnicalEvaluationInvalid => arabic ? "أدخل درجة فنية من ٠ إلى ١٠٠ بمنزلتين عشريتين كحد أقصى." : "Enter a technical score from 0 to 100 with up to two decimal places.",
             ErrorCodes.EvaluationFileRequired => arabic ? "يجب توفر الملف قبل تسجيل هذا التقييم." : "The file must be available before recording this evaluation.",
             ErrorCodes.FinancialOpeningIncomplete => arabic ? "قيّم كل العروض النهائية قبل الفتح المالي، ويجب اجتياز عرض واحد على الأقل." : "Review every final bid and pass at least one before financial opening.",
             ErrorCodes.FinancialEnvelopeSealed => arabic ? "المغلفات المالية مختومة." : "Financial envelopes are sealed.",
