@@ -14,6 +14,14 @@ export type ChecklistExtraction = {
   pdfVersion: string; model: string; pagesRead: number; pageCount: number; partial: boolean
   suggestions: (TechnicalRequirement & { reason: string })[]
 }
+export type ItemExtraction = {
+  model: string; pagesRead: number; pageCount: number; partial: boolean
+  suggestions: {
+    nameEn: string | null; nameAr: string | null; quantity: string | null
+    unitEn: string | null; unitAr: string | null; descriptionEn: string | null; descriptionAr: string | null
+    page: number; quote: string; reason: string
+  }[]
+}
 
 export type TenderLanguage = 'ar' | 'en'
 export type TenderStatus = 'Draft' | 'Published'
@@ -101,6 +109,13 @@ export function encodeRequirementsPdf(pdf: Blob) {
 export async function extractTechnicalChecklist(entityId: string, pdf: Blob, signal: AbortSignal) {
   const document = await encodeRequirementsPdf(pdf)
   return apiFetch<ChecklistExtraction>(`${entityPath(entityId)}/technical-checklist/extract`, {
+    method: 'POST', body: JSON.stringify({ document }), signal,
+  })
+}
+
+export async function extractTenderItems(entityId: string, pdf: Blob, signal: AbortSignal) {
+  const document = await encodeRequirementsPdf(pdf)
+  return apiFetch<ItemExtraction>(`${entityPath(entityId)}/items/extract`, {
     method: 'POST', body: JSON.stringify({ document }), signal,
   })
 }

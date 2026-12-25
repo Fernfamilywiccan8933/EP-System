@@ -10,11 +10,12 @@ import { direction, languageFor, localDateInput, validFutureDeadline } from './t
 import { maxTenderTitleLength, tenderApiFieldErrors, tenderLanguages, translationReady, validateDraftText,
   type DraftText, type TranslationText } from './tenderValidation'
 import { RequirementsEditor } from './TenderRequirements'
-import { initialRequirements, weightInHundredths } from './tenderPricing'
+import { initialRequirements, invalidTenderItemField, maximumTenderItems, tenderItemFields, weightInHundredths } from './tenderPricing'
 import { maxEnvelopeBytes } from '../../api/bidApi'
 import { useTenderClock } from './useTenderClock'
 import { useTenderFieldFeedback } from './useTenderFieldFeedback'
 import { TechnicalChecklistEditor, type ChecklistReview } from './TechnicalChecklistEditor'
+import { TenderItemExtraction } from './TenderItemExtraction'
 
 const textFields = ['title', 'description'] as const
 
@@ -140,9 +141,8 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
       return
     }
     const invalidRequirements = (requirementsChanged && (!/^[A-Z]{3}$/.test(requirements.currency)
-      || !requirements.items.length || requirements.items.some(item => !item.nameEn.trim() || !item.nameAr.trim()
-        || !item.unitEn.trim() || !item.unitAr.trim() || !/^\d+(\.\d{1,3})?$/.test(item.quantity)
-        || Number(item.quantity) <= 0 || Number(item.quantity) > 1_000_000_000)))
+      || !requirements.items.length || requirements.items.length > maximumTenderItems
+      || requirements.items.some(item => tenderItemFields.some(field => invalidTenderItemField(item, field)))))
       || Boolean(pdf && (pdf.size > maxEnvelopeBytes || !pdf.name.toLowerCase().endsWith('.pdf')))
     if (invalidRequirements) {
       setRequirementsError(true)
@@ -256,8 +256,16 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
                 setChecklistInvalid(false)
               }}
               disabled={saving} invalid={requirementsError} />
+            {!removePdf && (pdf || tender?.hasRequirementsPdf) && <TenderItemExtraction
+              key={`items-${pdfRevision}`} entityId={entityId} tenderId={tender?.id} file={pdf}
+              capacity={maximumTenderItems - requirements.items.length} disabled={saving}
+              onAdd={items => {
+                setRequirements(current => ({ ...current, items: [...current.items, ...items] }))
+                setRequirementsError(false)
+                setUnchanged(false)
+              }} />}
             {!removePdf && (pdf || tender?.hasRequirementsPdf) && <TechnicalChecklistEditor
-              key={pdfRevision} entityId={entityId} tenderId={tender?.id} file={pdf}
+              key={`checklist-${pdfRevision}`} entityId={entityId} tenderId={tender?.id} file={pdf}
               saved={pdf ? undefined : tender?.technicalChecklist} savedVersion={pdf ? undefined : tender?.requirementsPdfVersion}
               needsReview={tender?.technicalChecklistNeedsReview || Boolean(pdf && tender?.technicalChecklist?.length)}
               review={checklist} invalid={checklistInvalid} disabled={saving}

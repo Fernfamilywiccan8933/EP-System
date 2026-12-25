@@ -153,6 +153,8 @@ Sign in as a government user. Your active entity is set automatically. Use `/api
 
 In a tender draft, attach a requirements PDF and select **Extract from PDF**. With the local advisory model running, each proposed technical requirement includes a reason, page number, and checked source quote. Review the whole PDF, edit or add criteria, select **Confirm requirements**, then save the draft. Publishing locks the checklist and makes it visible to eligible suppliers. If the PDF is replaced after confirmation, the checklist must be confirmed again before publication.
 
+Select **Extract items from PDF** to prepare pricing rows from the same attachment. Check each suggested item against its quoted source, complete the English and Arabic names and units, and use **Add selected items**. This appends the reviewed rows to the draft's pricing table. Save the draft to keep the rows. Suppliers enter unit prices when they submit their quotes.
+
 | Method and path | Access and behavior |
 | --- | --- |
 | `GET` at the base path | Lists assigned tenders for staff and all tenders for publishers in the active entity. |

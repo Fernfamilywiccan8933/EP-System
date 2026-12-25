@@ -12,14 +12,18 @@ def main() -> None:
     if reader.is_encrypted:
         return
 
-    if "--pages" in sys.argv:
+    if "--pages" in sys.argv or "--item-pages" in sys.argv:
         pages = []
         remaining = 7000
         truncated = False
         for page_number, page in enumerate(reader.pages, start=1):
             if page_number > 12 or remaining <= 0:
                 break
-            text = " ".join((page.extract_text() or "").split())
+            raw_text = page.extract_text() or ""
+            if "--item-pages" in sys.argv:
+                text = "\n".join(line for raw_line in raw_text.splitlines() if (line := " ".join(raw_line.split())))
+            else:
+                text = " ".join(raw_text.split())
             if not text:
                 continue
             pages.append({"page": page_number, "text": text[:remaining]})

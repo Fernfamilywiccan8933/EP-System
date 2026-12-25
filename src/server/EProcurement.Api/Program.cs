@@ -16,7 +16,7 @@ builder.Services.AddHttpClient(BidAdvisoryController.ClientName, client =>
 {
     client.BaseAddress = new Uri("http://127.0.0.1:8001/");
     client.Timeout = TimeSpan.FromSeconds(120);
-    client.MaxResponseContentBufferSize = 32 * 1024;
+    client.MaxResponseContentBufferSize = 64 * 1024;
 }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
 {
     AllowAutoRedirect = false,

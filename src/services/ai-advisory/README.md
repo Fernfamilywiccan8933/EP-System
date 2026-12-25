@@ -6,6 +6,8 @@ The API sends one eligible PDF and up to 6,000 characters of published tender re
 
 For draft checklists, the service samples up to twelve pages of the publisher's PDF with a 7,000-character limit. It keeps suggestions with a source quote found on the stated PDF page and reports partial coverage. The publisher confirms the saved checklist.
 
+Draft item extraction uses the same PDF limits and preserves line breaks to help read item tables. It verifies each candidate against the quoted PDF page, leaves unsupported quantities, units, and bilingual text blank, and provides a reason for the suggestion. Extracted rows are proposed for publisher review. The regular tender draft API saves selected items, using the same validation as manually entered rows.
+
 Once the technical envelope is released, **Generate review notes** compares the bid's readable text with each confirmed checklist entry. Each finding includes a reason. Cited findings display a verified bid quote and PDF page, and display the original tender quote when the confirmed entry has one. The comparison samples up to twelve pages and 7,000 characters from the bid. Missing evidence applies to the sample, and unreadable documents or unverified citations require manual review. Tenders without a confirmed checklist and financial envelopes use the general notes workflow. The reviewer still records the official technical evaluation.
 
 ## Run locally on Windows

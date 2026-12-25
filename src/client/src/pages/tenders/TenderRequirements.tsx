@@ -4,10 +4,35 @@ import type { BidQuote } from '../../api/bidApi'
 import type { TechnicalRequirement, TenderRequirements } from '../../api/tenderApi'
 import { maxEnvelopeBytes } from '../../api/bidApi'
 import { languageFor } from './tenderPresentation'
-import type { DraftItem, DraftRequirements } from './tenderPricing'
+import { invalidTenderItemField, maximumTenderItems, tenderItemFields, type DraftItem, type DraftRequirements } from './tenderPricing'
 
 const blank: DraftItem = {
   nameEn: '', nameAr: '', quantity: '', unitEn: '', unitAr: '', descriptionEn: '', descriptionAr: '',
+}
+
+export function TenderItemFields({ item, onChange, validate = false }: {
+  item: DraftItem; onChange: (item: DraftItem) => void; validate?: boolean
+}) {
+  const { t } = useTranslation()
+  const hint = useId()
+  return <div className="form-grid">
+    {tenderItemFields.map(field => {
+      const language = field.endsWith('Ar') ? 'ar' : field.endsWith('En') ? 'en' : undefined
+      const invalid = validate && invalidTenderItemField(item, field)
+      const id = `${hint}-${field}`
+      return <div className="form-field" key={field}>
+        <label className="form-field__label" htmlFor={id}>{t(`pricing.${field}`)}</label>
+        <input id={id} className="form-field__input" value={item[field] ?? ''} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}
+          type={field === 'quantity' ? 'number' : 'text'} min={field === 'quantity' ? '0.001' : undefined}
+          step={field === 'quantity' ? '0.001' : undefined} maxLength={field.startsWith('description') ? 2000 : field.startsWith('unit') ? 40 : 200}
+          aria-invalid={invalid || undefined} aria-describedby={invalid ? `${id}-error` : undefined}
+          data-tender-item-field={field} onChange={event => onChange({ ...item, [field]: event.currentTarget.value })} />
+        {invalid && <span className="form-card__error" id={`${id}-error`}>
+          {t(field === 'quantity' ? 'itemExtraction.quantityRequired' : 'itemExtraction.fieldRequired')}
+        </span>}
+      </div>
+    })}
+  </div>
 }
 
 export function RequirementsEditor({ draft, onChange, file, onFile, hasPdf, removePdf, onRemove, invalid, disabled }: {
@@ -18,7 +43,6 @@ export function RequirementsEditor({ draft, onChange, file, onFile, hasPdf, remo
   const { t, i18n } = useTranslation()
   const id = useId()
   const number = new Intl.NumberFormat(i18n.language)
-  const fields = ['nameEn', 'nameAr', 'quantity', 'unitEn', 'unitAr', 'descriptionEn', 'descriptionAr'] as const
 
   return <fieldset className="tender-fieldset" disabled={disabled} aria-describedby={invalid ? id : undefined}>
     <legend>{t('pricing.requirements')}</legend>
@@ -32,28 +56,15 @@ export function RequirementsEditor({ draft, onChange, file, onFile, hasPdf, remo
     </div>
     {draft.items.map((item, index) => <fieldset key={index} className="tender-fieldset">
       <legend>{t('pricing.line', { number: number.format(index + 1) })}</legend>
-      <div className="form-grid">
-        {fields.map(field => {
-          const language = field.endsWith('Ar') ? 'ar' : field.endsWith('En') ? 'en' : undefined
-          return <label className="form-field" key={field}>{t(`pricing.${field}`)}
-            <input className="form-field__input" value={item[field] ?? ''} lang={language} dir={language === 'ar' ? 'rtl' : 'ltr'}
-              type={field === 'quantity' ? 'number' : 'text'} min={field === 'quantity' ? '0.001' : undefined}
-              step={field === 'quantity' ? '0.001' : undefined} maxLength={field.startsWith('description') ? 2000 : field.startsWith('unit') ? 40 : 200}
-              onChange={event => {
-                const value = event.currentTarget.value
-                onChange({ ...draft, items: draft.items.map((row, position) =>
-                  position === index ? { ...row, [field]: value } : row) })
-              }} />
-          </label>
-        })}
-      </div>
+      <TenderItemFields item={item} onChange={value =>
+        onChange({ ...draft, items: draft.items.map((row, position) => position === index ? value : row) })} />
       <button className="btn btn--secondary" type="button"
         onClick={() => onChange({ ...draft, items: draft.items.filter((_, position) => position !== index) })}>
         {t('pricing.removeLine', { number: number.format(index + 1) })}
       </button>
     </fieldset>)}
     <div className="tender-actions">
-      <button className="btn btn--secondary" type="button" disabled={draft.items.length >= 100}
+      <button className="btn btn--secondary" type="button" disabled={draft.items.length >= maximumTenderItems}
         onClick={() => onChange({ ...draft, items: [...draft.items, { ...blank }] })}>{t('pricing.addLine')}</button>
     </div>
     <label className="form-field">{t('pricing.pdf')}

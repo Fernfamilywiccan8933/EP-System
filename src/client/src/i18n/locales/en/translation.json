@@ -570,5 +570,27 @@
     "readyToSave": "Checklist confirmed. Save the draft to keep it.",
     "confirmed": "Checklist confirmed",
     "confirmBeforeSave": "Confirm the checklist or discard its changes before saving."
+  },
+  "itemExtraction": {
+    "title": "Items from the requirements PDF",
+    "hint": "Review the source, complete any missing names, quantities, and units, then select the items to add to the pricing table.",
+    "extract": "Extract items from PDF",
+    "extracting": "Reading requested items from the PDF…",
+    "discard": "Discard item suggestions",
+    "suggestion": "Suggested item {{number}}",
+    "select": "Add this item",
+    "reason": "Why it was suggested",
+    "add": "Add selected items",
+    "added_one": "{{count}} item added to the pricing table.",
+    "added_other": "{{count}} items added to the pricing table.",
+    "complete": "Complete the highlighted fields before adding these items.",
+    "capacity": "A tender can have up to 100 items. Add fewer suggestions or remove an existing item.",
+    "quantityRequired": "Enter a positive quantity with up to three decimal places.",
+    "fieldRequired": "Complete this field in the indicated language.",
+    "noText": "No readable text was found. Add the items manually or upload a text-based PDF.",
+    "extractFailed": "Item extraction is unavailable. Try again or enter the items manually.",
+    "partial": "Only part of the PDF or its suggestions could be verified. Review the full document for missing items.",
+    "demo": "The demo service read the file. Use the local AI model for suggestions or add items manually.",
+    "none": "No item with a verified source was found. Review the PDF and add the items manually."
   }
 }

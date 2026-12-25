@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from main import BidFinding, Findings, Suggestion, Suggestions, app
+from main import BidFinding, Findings, ItemCandidate, Items, Suggestion, Suggestions, app
 
 
 KEY = "a-long-test-key-for-the-advisory-service"
@@ -82,6 +82,43 @@ class AdvisoryTests(unittest.TestCase):
         response = self.post_signed("/extract-requirements",
                                     {"language": "en", "document": base64.b64encode(b"%PDF-loop").decode()})
         self.assertEqual(response.status_code, 422)
+
+    def test_item_extraction_only_returns_fields_grounded_in_the_cited_item(self):
+        body = {"language": "ar", "document": base64.b64encode(b"%PDF-test").decode()}
+        extracted = {"pageCount": 2, "partial": False, "pages": [
+            {"page": 1, "text": "Requested items\nطاولات ٥٠ قطعة\nOffice desks | Qty: 2.5 | Unit: sets"},
+            {"page": 2, "text": "Chairs with steel frames. Unit: not stated."},
+        ]}
+        first = ItemCandidate(nameEn="Tables", nameAr="طاولات", quantity="50", unitEn="each", unitAr="قطعة",
+                              page=1, firstLine=2, lastLine=2, reason="This is a requested item.")
+        second = ItemCandidate(nameEn="Office desks", quantity=None, unitEn=None, unitAr=None, page=1,
+                               firstLine=3, lastLine=3, reason="Quantity and unit appear on this line.")
+        third = ItemCandidate(nameEn="Chairs", quantity="30", unitEn="not stated", unitAr=None, descriptionEn="steel frames",
+                              page=2, firstLine=1, lastLine=1, reason="Chairs are requested.")
+        wrong = second.model_copy(update={"page": 2})
+        with patch.dict(os.environ, {"ADVISORY_PROVIDER": "local"}), \
+             patch("main.extract_document", return_value=json.dumps(extracted)) as parser, \
+             patch("main.ollama_items", return_value=Items(suggestions=[first, second, third, wrong])) as model:
+            response = self.post_signed("/extract-items", body)
+            denied = self.post_signed("/extract-items", body, signed=False)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(denied.status_code, 403)
+        parser.assert_called_once_with(body["document"], item_pages=True)
+        model.assert_awaited_once_with("ar", extracted["pages"])
+        result = response.json()
+        self.assertTrue(result["partial"])
+        self.assertEqual(result["pagesRead"], 2)
+        rows = result["suggestions"]
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["quote"], "طاولات ٥٠ قطعة")
+        self.assertEqual(rows[0]["quantity"], "50")
+        self.assertIsNone(rows[0]["nameEn"])
+        self.assertIsNone(rows[0]["unitEn"])
+        self.assertEqual(rows[1]["quote"], "Office desks | Qty: 2.5 | Unit: sets")
+        self.assertEqual(rows[1]["quantity"], "2.5")
+        self.assertEqual(rows[1]["unitEn"], "sets")
+        self.assertIsNone(rows[2]["quantity"])
+        self.assertIsNone(rows[2]["unitEn"])
 
     def test_bid_comparison_preserves_order_and_requires_verified_sources(self):
         body = {

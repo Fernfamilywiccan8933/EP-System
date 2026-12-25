@@ -3,6 +3,15 @@ import type { BidQuote } from '../../api/bidApi'
 
 export type DraftItem = Omit<TenderItem, 'quantity'> & { quantity: string }
 export type DraftRequirements = { currency: string; items: DraftItem[] }
+export const maximumTenderItems = 100
+export const tenderItemFields = ['nameEn', 'nameAr', 'quantity', 'unitEn', 'unitAr', 'descriptionEn', 'descriptionAr'] as const
+
+export function invalidTenderItemField(item: DraftItem, field: typeof tenderItemFields[number]): boolean {
+  const value = item[field]?.trim() ?? ''
+  if (field === 'quantity') return !/^\d+(\.\d{1,3})?$/.test(value) || Number(value) <= 0 || Number(value) > 1_000_000_000
+  if (field === 'descriptionEn' || field === 'descriptionAr') return value.length > 2000
+  return !value || value.length > (field === 'unitEn' || field === 'unitAr' ? 40 : 200)
+}
 
 export function initialRequirements(requirements?: TenderRequirements | null): DraftRequirements {
   return {

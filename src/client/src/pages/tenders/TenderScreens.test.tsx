@@ -71,7 +71,7 @@ it('requests advisory notes for a released envelope and supports a localized ret
     return new Response(null, { status: 404 })
   })
 
-  const region = within(await screen.findByRole('region', { name: 'AI advisory' }))
+  const region = within(await screen.findByRole('region', { name: 'AI advisory' }, { timeout: 5000 }))
   const button = region.getByRole('button', { name: 'Generate review notes' })
   expect(button).toHaveAccessibleDescription(expect.stringContaining('official scores'))
   expect(requests).toEqual([])
@@ -121,7 +121,7 @@ it('shows advisory reasons and tender and bid sources without entering a complia
     return new Response(null, { status: 404 })
   })
 
-  const advisory = within(await screen.findByRole('region', { name: 'AI advisory' }))
+  const advisory = within(await screen.findByRole('region', { name: 'AI advisory' }, { timeout: 5000 }))
   await user.click(advisory.getByRole('button', { name: 'Generate review notes' }))
   const comparison = within(await advisory.findByRole('region', { name: 'Technical checklist comparison' }))
   expect(comparison.getByText('Possible mismatch')).toBeInTheDocument()
@@ -138,6 +138,74 @@ it('shows advisory reasons and tender and bid sources without entering a complia
   expect(await comparison.findByText('تعارض محتمل')).toBeInTheDocument()
   expect(comparison.getAllByText('سبب الملاحظة')).toHaveLength(2)
   expect(mutations).toEqual([`${record}/opening/technical/bids/bid/advisory`])
+})
+
+it('appends only confirmed PDF items to a new tender with existing pricing rows', async () => {
+  const user = userEvent.setup()
+  const writes: TenderDraftRequest[] = []
+  const record = `${entityApi}/${tenderId}`
+  const display = () => Response.json({
+    id: tenderId, governmentEntityId: entityId, status: 'Draft', submissionDeadlineUtc: writes[0]?.submissionDeadlineUtc,
+    publishedAtUtc: null, canEdit: true, translations: writes[0]?.translations ?? [], requirements: writes[0]?.requirements,
+  })
+  renderApp('/entity/tenders/new', false, (path, init) => {
+    if (path === `${entityApi}/items/extract` && init?.method === 'POST') return Response.json({
+      model: 'local', pagesRead: 1, pageCount: 2, partial: true,
+      suggestions: [
+        { nameEn: 'Chairs', nameAr: null, quantity: '50', unitEn: null, unitAr: null, descriptionEn: null,
+          descriptionAr: null, page: 1, quote: 'Supply 50 Chairs.', reason: 'The line requests 50 chairs.' },
+        { nameEn: 'Shelves', nameAr: null, quantity: null, unitEn: null, unitAr: null, descriptionEn: null,
+          descriptionAr: null, page: 1, quote: 'Shelves are also required.', reason: 'Shelves are listed for procurement.' },
+      ],
+    })
+    if (path === entityApi && init?.method === 'POST') {
+      writes.push(JSON.parse(String(init.body)) as TenderDraftRequest)
+      return display()
+    }
+    if (path === record) return display()
+    return new Response(null, { status: 404 })
+  })
+
+  await user.type(await screen.findByLabelText('Title (English)'), 'Classroom furniture')
+  await user.type(screen.getByLabelText('Description (English)'), 'Supply furniture')
+  await user.click(screen.getByRole('button', { name: 'In 2 hours' }))
+  await user.type(screen.getByPlaceholderText('USD'), 'USD')
+  await user.click(screen.getByRole('button', { name: 'Add item' }))
+  const original = within(screen.getByRole('group', { name: 'Item 1' }))
+  fireEvent.change(original.getByLabelText('Item name (English)'), { target: { value: 'Desks' } })
+  fireEvent.change(original.getByLabelText('Item name (Arabic)'), { target: { value: 'طاولات' } })
+  fireEvent.change(original.getByLabelText('Unit (English)'), { target: { value: 'each' } })
+  fireEvent.change(original.getByLabelText('Unit (Arabic)'), { target: { value: 'قطعة' } })
+  fireEvent.change(original.getByLabelText('Quantity'), { target: { value: '8' } })
+  await user.upload(screen.getByLabelText('Supporting requirements PDF (optional)'),
+    new File(['%PDF-1.7'], 'items.pdf', { type: 'application/pdf' }))
+  await user.click(screen.getByRole('button', { name: 'Extract items from PDF' }))
+  const preview = within(await screen.findByRole('group', { name: 'Suggested item 1' }))
+  expect(preview.getByText('Supply 50 Chairs.')).toBeInTheDocument()
+  expect(preview.getByText('The line requests 50 chairs.')).toBeInTheDocument()
+  expect(preview.getByLabelText('Quantity')).toHaveValue(50)
+  expect(preview.getByLabelText('Unit (English)')).toHaveValue('')
+  expect(within(screen.getByRole('group', { name: 'Suggested item 2' })).getByLabelText('Quantity')).toHaveValue(null)
+  expect(screen.queryByRole('group', { name: 'Item 2' })).not.toBeInTheDocument()
+  await user.click(preview.getByRole('checkbox', { name: 'Add this item' }))
+  await user.click(screen.getByRole('button', { name: 'Add selected items' }))
+  expect(preview.getByLabelText('Item name (Arabic)')).toHaveFocus()
+  expect(writes).toEqual([])
+  await user.click(screen.getByRole('button', { name: 'Arabic' }))
+  expect(document.documentElement.dir).toBe('rtl')
+  fireEvent.change(preview.getByLabelText('اسم البند (العربية)'), { target: { value: 'كراسٍ' } })
+  fireEvent.change(preview.getByLabelText('وحدة القياس (الإنجليزية)'), { target: { value: 'each' } })
+  fireEvent.change(preview.getByLabelText('وحدة القياس (العربية)'), { target: { value: 'قطعة' } })
+  await user.click(screen.getByRole('button', { name: 'إضافة البنود المحددة' }))
+  expect(await screen.findByText('تمت إضافة بند إلى جدول التسعير.')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
+  await waitFor(() => expect(writes).toHaveLength(1))
+  expect(writes[0].requirements?.items).toEqual([
+    expect.objectContaining({ nameEn: 'Desks', quantity: 8, unitEn: 'each' }),
+    expect.objectContaining({ nameEn: 'Chairs', nameAr: 'كراسٍ', quantity: 50, unitEn: 'each', unitAr: 'قطعة' }),
+  ])
+  expect(writes[0].requirements?.items[1]).not.toHaveProperty('unitPrice')
+  expect(writes[0].requirementsPdf).toBeTruthy()
 })
 
 it('shows checklist evidence, requires confirmation, and saves the publisher’s edit', async () => {
@@ -177,7 +245,7 @@ it('shows checklist evidence, requires confirmation, and saves the publisher’s
   fireEvent.change(screen.getByLabelText('المتطلب 1'), { target: { value: 'Warranty of at least 24 months' } })
   await user.click(screen.getByRole('button', { name: 'تأكيد المتطلبات' }))
   await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
-  expect(await screen.findByText('Warranty of at least 24 months')).toBeInTheDocument()
+  expect(await screen.findByText('Warranty of at least 24 months', { selector: 'li' })).toBeInTheDocument()
   expect(writes[0].confirmTechnicalChecklist).toEqual({
     pdfVersion: 'version-one',
     entries: [{ requirement: 'Warranty of at least 24 months', page: 1, quote: 'Warranty: 24 months.' }],

@@ -40,7 +40,8 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         public List<AdvisoryEvidence> Requests { get; } = [];
         public List<BidAdvisoryController.ComparisonRequest> ComparisonRequests { get; } = [];
         public int BidRequests => Requests.Count + ComparisonRequests.Count;
-        public List<TechnicalChecklistController.ExtractRequest> ChecklistRequests { get; } = [];
+        public List<TenderPdfAdvisoryController.ExtractRequest> ChecklistRequests { get; } = [];
+        public List<TenderPdfAdvisoryController.ExtractRequest> ItemRequests { get; } = [];
         public HttpStatusCode NextResponse { get; set; } = HttpStatusCode.OK;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -52,12 +53,22 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             Assert.Equal(Convert.ToHexStringLower(expected), Assert.Single(request.Headers.GetValues("X-Advisory-Signature")));
             if (request.RequestUri?.AbsolutePath == "/extract-requirements")
             {
-                ChecklistRequests.Add(JsonSerializer.Deserialize<TechnicalChecklistController.ExtractRequest>(bytes,
+                ChecklistRequests.Add(JsonSerializer.Deserialize<TenderPdfAdvisoryController.ExtractRequest>(bytes,
                     new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
-                    Content = JsonContent.Create(new TechnicalChecklistController.LocalExtraction("stub", 1, 2, true,
+                    Content = JsonContent.Create(new TenderPdfAdvisoryController.LocalExtraction("stub", 1, 2, true,
                         [new("Minimum warranty of 24 months", 1, "Warranty: 24 months.", "The document sets the minimum warranty.")])),
+                };
+            }
+            if (request.RequestUri?.AbsolutePath == "/extract-items")
+            {
+                ItemRequests.Add(JsonSerializer.Deserialize<TenderPdfAdvisoryController.ExtractRequest>(bytes,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new TenderPdfAdvisoryController.ItemExtraction("stub", 1, 2, true,
+                        [new("Chairs", null, "50", null, null, null, null, 1, "Supply 50 Chairs.", "This line requests chairs.")])),
                 };
             }
             if (request.RequestUri?.AbsolutePath == "/compare-technical")
@@ -112,11 +123,28 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
 
         using var extracted = await publisher.SendAsync(HttpMethod.Post, extractPath, new { document = original });
         Assert.Equal(HttpStatusCode.OK, extracted.StatusCode);
-        var result = (await extracted.Content.ReadFromJsonAsync<TechnicalChecklistController.ChecklistExtraction>())!;
+        var result = (await extracted.Content.ReadFromJsonAsync<TenderPdfAdvisoryController.ChecklistExtraction>())!;
         var suggestion = Assert.Single(result.Suggestions);
         Assert.Equal(original, Assert.Single(advisory.ChecklistRequests).Document);
         Assert.Equal("The document sets the minimum warranty.", suggestion.Reason);
         Assert.True(result.Partial);
+        var itemsPath = $"{Tenders(entity)}/items/extract";
+        using var itemDenied = await admin.SendAsync(HttpMethod.Post, itemsPath, new { document = original });
+        Assert.Equal(HttpStatusCode.Forbidden, itemDenied.StatusCode);
+        using var itemBadPdf = await publisher.SendAsync(HttpMethod.Post, itemsPath, new { document = "plain text"u8.ToArray() });
+        Assert.Equal(HttpStatusCode.BadRequest, itemBadPdf.StatusCode);
+        Assert.Empty(advisory.ItemRequests);
+        using var items = await publisher.SendAsync(HttpMethod.Post, itemsPath, new { document = original });
+        Assert.Equal(HttpStatusCode.OK, items.StatusCode);
+        Assert.True(items.Headers.CacheControl?.NoStore);
+        var itemResult = (await items.Content.ReadFromJsonAsync<TenderPdfAdvisoryController.ItemExtraction>())!;
+        var suggestedItem = Assert.Single(itemResult.Suggestions);
+        Assert.Equal("50", suggestedItem.Quantity);
+        Assert.Null(suggestedItem.UnitEn);
+        Assert.Null(suggestedItem.NameAr);
+        Assert.Equal(1, suggestedItem.Page);
+        Assert.Equal("This line requests chairs.", suggestedItem.Reason);
+        Assert.Equal(original, Assert.Single(advisory.ItemRequests).Document);
         var confirmed = new TechnicalRequirement("Warranty of 24 months or longer", suggestion.Page, suggestion.Quote);
         var confirmation = new ConfirmTechnicalChecklist(result.PdfVersion, [confirmed]);
         using var created = await publisher.SendAsync(HttpMethod.Post, Tenders(entity),
