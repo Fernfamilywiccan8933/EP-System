@@ -76,7 +76,7 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
     deadline: Date.parse(tender.submissionDeadlineUtc) > now,
   }
   const missingItems = tender.requiresItemizedQuote && !tender.requirements
-  const canReviewPublication = canPublish && ready.en && ready.ar && !missingItems
+  const canReviewPublication = canPublish && ready.en && ready.ar && !missingItems && !tender.technicalChecklistNeedsReview
   const editPath = `/entity/tenders/${tender.id}/edit`
 
   function addTranslation(language: TenderLanguage) {
@@ -118,10 +118,14 @@ function EntityTenderDetail({ entityId, initial }: { entityId: string; initial: 
           ))}
         </div>
       </div>
-      <RequirementsSummary requirements={tender.requirements} download={tender.hasRequirementsPdf
+      <RequirementsSummary requirements={tender.requirements} checklist={tender.technicalChecklist} download={tender.hasRequirementsPdf
         ? () => downloadRequirements('entity', entityId, tender.id) : undefined} />
       {!canReviewPublication && <TenderWeights technical={tender.technicalWeight ?? tender.requirements?.technicalWeight ?? 60} />}
       {missingItems && isDraft && <p className="tender-hint">{t('pricing.itemsBeforePublication')}</p>}
+      {isDraft && tender.technicalChecklistNeedsReview && <div className="tender-panel">
+        <p>{t('technicalChecklist.reconfirm')}</p>
+        {tender.canEdit && <Link to={{ pathname: editPath, search }}>{t('tenders.edit')}</Link>}
+      </div>}
       {!isDraft && (
         <Suspense fallback={<LoadingPanel />}>
           <TenderEvaluationPanel key={String(scored)} entityId={entityId} tenderId={tender.id}
@@ -257,7 +261,7 @@ function SupplierTenderDetail({ supplierId, tenderId }: { supplierId: string; te
           </article>
         ) : null}
       </div>
-      <RequirementsSummary requirements={tender.requirements} download={tender.hasRequirementsPdf
+      <RequirementsSummary requirements={tender.requirements} checklist={tender.technicalChecklist} download={tender.hasRequirementsPdf
         ? () => downloadRequirements('supplier', supplierId, tender.id) : undefined} />
       <TenderWeights technical={tender.technicalWeight ?? tender.requirements?.technicalWeight ?? 60} />
       {hasPermission(Permissions.supplierBidsViewOwn) && <SupplierBidPanel supplierId={supplierId} tenderId={tenderId}

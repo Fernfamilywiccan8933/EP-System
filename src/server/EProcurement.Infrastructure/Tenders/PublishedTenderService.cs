@@ -63,6 +63,7 @@ public sealed class PublishedTenderService(
             {
                 item.Tender.Id, item.Entity.NameEn, item.Entity.NameAr, item.Tender.SubmissionDeadlineUtc,
                 item.Tender.PublishedAtUtc, item.Tender.RequirementsJson, item.Tender.TechnicalWeight, HasPdf = item.Tender.RequirementsPdf != null,
+                item.Tender.TechnicalChecklistJson,
                 Translations = item.Tender.Translations.OrderBy(translation => translation.Language)
                     .Select(translation => new TenderTranslationInput(translation.Language, translation.Title, translation.Description)).ToArray(),
             })
@@ -70,7 +71,8 @@ public sealed class PublishedTenderService(
         var requirements = TenderService.ReadRequirements(row.RequirementsJson);
         var weight = TenderService.ReadTechnicalWeight(row.TechnicalWeight, requirements);
         return new PublishedTenderResponse(row.Id, row.NameEn, row.NameAr, row.SubmissionDeadlineUtc, row.PublishedAtUtc!.Value,
-            row.Translations, TenderService.WithTechnicalWeight(requirements, weight), row.HasPdf, weight);
+            row.Translations, TenderService.WithTechnicalWeight(requirements, weight), row.HasPdf, weight,
+            TenderService.ReadTechnicalChecklist(row.TechnicalChecklistJson));
     }
 
     public async Task<byte[]> GetRequirementsPdfAsync(Guid supplierId, Guid tenderId, CancellationToken cancellationToken) =>

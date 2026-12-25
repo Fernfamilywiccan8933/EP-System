@@ -1174,6 +1174,9 @@ namespace EProcurement.Infrastructure.Migrations
                     b.Property<DateTimeOffset>("SubmissionDeadlineUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("TechnicalChecklistJson")
+                        .HasColumnType("text");
+
                     b.Property<decimal?>("TechnicalWeight")
                         .HasPrecision(5, 2)
                         .HasColumnType("numeric(5,2)");

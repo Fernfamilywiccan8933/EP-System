@@ -126,7 +126,7 @@ public sealed class TenderService(
         await AuthService.EnsureValidAsync(validator, draft, cancellationToken);
         if (draft.SubmissionDeadlineUtc is null && draft.Translations is not { Count: > 0 }
             && draft.Requirements is null && draft.RequirementsPdf is null && !draft.RemoveRequirementsPdf
-            && !draft.RequireItemizedQuote && draft.TechnicalWeight is null)
+            && !draft.RequireItemizedQuote && draft.TechnicalWeight is null && draft.ConfirmTechnicalChecklist is null)
         {
             throw InvalidField(nameof(draft.Translations), "Provide a translation or a new submission deadline.");
         }
@@ -167,6 +167,9 @@ public sealed class TenderService(
         if (tender.RequiresItemizedQuote && tender.RequirementsJson is null)
             throw TenderRequirements.Invalid("Add tender items and a currency before publishing.");
 
+        if (tender.TechnicalChecklistNeedsReview)
+            throw new AppException(409, "checklist_pdf_changed", "Review the technical checklist for the current PDF before publishing.");
+
         if (deadline != tender.SubmissionDeadlineUtc)
         {
             tender.SetSubmissionDeadline(deadline);
@@ -198,10 +201,15 @@ public sealed class TenderService(
             tender.SetTechnicalWeight(selectedWeight);
         tender.SetRequirements(draft.RequireItemizedQuote, requirements is null ? null : JsonSerializer.Serialize(requirements),
             pdf, draft.RemoveRequirementsPdf);
+        if (draft.ConfirmTechnicalChecklist is { } confirmation)
+            tender.ConfirmTechnicalChecklist(JsonSerializer.Serialize(confirmation.Validate(tender.RequirementsPdf, pdf is not null)));
     }
 
     internal static TenderRequirements? ReadRequirements(string? json) =>
         json is null ? null : JsonSerializer.Deserialize<TenderRequirements>(json);
+
+    internal static IReadOnlyList<TechnicalRequirement>? ReadTechnicalChecklist(string? json) =>
+        json is null or "[]" ? null : JsonSerializer.Deserialize<TechnicalRequirement[]>(json);
 
     internal static decimal ReadTechnicalWeight(decimal? technicalWeight, TenderRequirements? requirements) =>
         technicalWeight ?? requirements?.TechnicalWeight ?? Tender.DefaultTechnicalWeight;
@@ -270,7 +278,9 @@ public sealed class TenderService(
             tender.Id, tender.GovernmentEntityId, tender.Status.ToString(), tender.CreatedAtUtc, tender.SubmissionDeadlineUtc,
             tender.PublishedAtUtc, tender.Translations.OrderBy(item => item.Language, StringComparer.Ordinal)
                 .Select(item => new TenderTranslationInput(item.Language, item.Title, item.Description)).ToArray(), canEdit,
-            WithTechnicalWeight(requirements, weight), tender.RequirementsPdf is not null, tender.RequiresItemizedQuote, weight);
+            WithTechnicalWeight(requirements, weight), tender.RequirementsPdf is not null, tender.RequiresItemizedQuote, weight,
+            ReadTechnicalChecklist(tender.TechnicalChecklistJson), tender.TechnicalChecklistNeedsReview,
+            canEdit && tender.RequirementsPdf is { } pdf ? ConfirmTechnicalChecklist.Version(pdf) : null);
     }
 
     private static AppException NotFound() => new(404, ErrorCodes.NotFound, "Resource was not found.");

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type
 import { useTranslation } from 'react-i18next'
 import { Link, useBlocker, useNavigate, useSearchParams } from 'react-router-dom'
 import {
-  createTender, updateTender, type EntityTender, type TenderLanguage,
+  createTender, encodeRequirementsPdf, updateTender, type EntityTender, type TenderLanguage,
 } from '../../api/tenderApi'
 import { DeadlineField, TenderError, TenderFieldError, TenderReadiness } from './TenderElements'
 import { direction, languageFor, localDateInput, validFutureDeadline } from './tenderPresentation'
@@ -14,6 +14,7 @@ import { initialRequirements, weightInHundredths } from './tenderPricing'
 import { maxEnvelopeBytes } from '../../api/bidApi'
 import { useTenderClock } from './useTenderClock'
 import { useTenderFieldFeedback } from './useTenderFieldFeedback'
+import { TechnicalChecklistEditor, type ChecklistReview } from './TechnicalChecklistEditor'
 
 const textFields = ['title', 'description'] as const
 
@@ -44,10 +45,13 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
   const [weightError, setWeightError] = useState<'range' | 'total'>()
   const [pdf, setPdf] = useState<File>()
   const [removePdf, setRemovePdf] = useState(false)
+  const [checklist, setChecklist] = useState<ChecklistReview>()
+  const [checklistInvalid, setChecklistInvalid] = useState(false)
+  const [pdfRevision, setPdfRevision] = useState(0)
   const [requirementsError, setRequirementsError] = useState(false)
   const requirementsChanged = JSON.stringify(requirements) !== JSON.stringify(initialRequirements(tender?.requirements))
   const weightsChanged = technical !== String(originalWeight) || financial !== originalFinancialWeight
-  const procurementChanged = requirementsChanged || weightsChanged || Boolean(pdf) || removePdf
+  const procurementChanged = requirementsChanged || weightsChanged || Boolean(pdf) || removePdf || Boolean(checklist)
   const [saving, setSaving] = useState(false)
   const [unchanged, setUnchanged] = useState(false)
   const [error, setError] = useState<unknown>(null)
@@ -145,6 +149,11 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
       form.current?.querySelector<HTMLElement>('[data-pricing-editor] input')?.focus()
       return
     }
+    if (checklist && !checklist.confirmed) {
+      setChecklistInvalid(true)
+      form.current?.querySelector<HTMLElement>('[data-checklist-editor] textarea, [data-checklist-editor] button')?.focus()
+      return
+    }
     if (!deadlineChanged && translations.length === 0 && !procurementChanged) {
       setUnchanged(true)
       return
@@ -152,12 +161,7 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
 
     setSaving(true)
     try {
-      const requirementsPdf = pdf ? await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onerror = () => reject(reader.error)
-        reader.onload = () => resolve(String(reader.result).split(',', 2)[1])
-        reader.readAsDataURL(pdf)
-      }) : undefined
+      const requirementsPdf = pdf ? await encodeRequirementsPdf(pdf) : undefined
       const draft = {
         submissionDeadlineUtc, translations: translations.length ? translations : undefined,
         requireItemizedQuote: !tender || undefined,
@@ -166,6 +170,10 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
           items: requirements.items.map(item => ({ ...item, quantity: Number(item.quantity) })),
         } : undefined,
         requirementsPdf, removeRequirementsPdf: removePdf || undefined,
+        confirmTechnicalChecklist: checklist?.confirmed ? {
+          pdfVersion: checklist.pdfVersion,
+          entries: checklist.entries.map(({ requirement, page, quote }) => ({ requirement, page, quote })),
+        } : undefined,
       }
       const saved = tender ? await updateTender(entityId, tender.id, draft) : await createTender(entityId, draft)
       savedDraft.current = true
@@ -234,9 +242,26 @@ export function TenderDraftForm({ entityId, tender }: { entityId: string; tender
           </fieldset>
           <div data-pricing-editor>
             <RequirementsEditor draft={requirements} onChange={value => { setRequirements(value); setRequirementsError(false) }}
-              file={pdf} onFile={value => { setPdf(value); setRemovePdf(false); setRequirementsError(false) }}
-              hasPdf={tender?.hasRequirementsPdf} removePdf={removePdf} onRemove={setRemovePdf}
+              file={pdf} onFile={value => {
+                setPdf(value)
+                setRemovePdf(false)
+                setRequirementsError(false)
+                setChecklist(undefined)
+                setChecklistInvalid(false)
+                setPdfRevision(revision => revision + 1)
+              }}
+              hasPdf={tender?.hasRequirementsPdf} removePdf={removePdf} onRemove={value => {
+                setRemovePdf(value)
+                setChecklist(undefined)
+                setChecklistInvalid(false)
+              }}
               disabled={saving} invalid={requirementsError} />
+            {!removePdf && (pdf || tender?.hasRequirementsPdf) && <TechnicalChecklistEditor
+              key={pdfRevision} entityId={entityId} tenderId={tender?.id} file={pdf}
+              saved={pdf ? undefined : tender?.technicalChecklist} savedVersion={pdf ? undefined : tender?.requirementsPdfVersion}
+              needsReview={tender?.technicalChecklistNeedsReview || Boolean(pdf && tender?.technicalChecklist?.length)}
+              review={checklist} invalid={checklistInvalid} disabled={saving}
+              onChange={value => { setChecklist(value); setChecklistInvalid(false); setUnchanged(false) }} />}
           </div>
         </div>
         <div className="panel settings">

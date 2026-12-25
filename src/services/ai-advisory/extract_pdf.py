@@ -1,6 +1,7 @@
 """Read a bounded PDF sample in a separate process with no persistent files."""
 
 import io
+import json
 import sys
 
 from pypdf import PdfReader
@@ -9,6 +10,24 @@ from pypdf import PdfReader
 def main() -> None:
     reader = PdfReader(io.BytesIO(sys.stdin.buffer.read()), strict=True)
     if reader.is_encrypted:
+        return
+
+    if "--pages" in sys.argv:
+        pages = []
+        remaining = 7000
+        truncated = False
+        for page_number, page in enumerate(reader.pages, start=1):
+            if page_number > 12 or remaining <= 0:
+                break
+            text = " ".join((page.extract_text() or "").split())
+            if not text:
+                continue
+            pages.append({"page": page_number, "text": text[:remaining]})
+            truncated |= len(text) > remaining
+            remaining -= len(pages[-1]["text"])
+        result = {"pages": pages, "pageCount": len(reader.pages),
+                  "partial": truncated or len(pages) != len(reader.pages)}
+        sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))
         return
 
     remaining = 6000

@@ -88,6 +88,50 @@ it('requests advisory notes for a released envelope and supports a localized ret
   expect(requests).toEqual(['en', 'ar'])
 })
 
+it('shows checklist evidence, requires confirmation, and saves the publisher’s edit', async () => {
+  const user = userEvent.setup()
+  const deadline = new Date(Date.now() + 7200000).toISOString()
+  const record = `${entityApi}/${tenderId}`
+  const tender: EntityTender = {
+    id: tenderId, governmentEntityId: entityId, status: 'Draft', submissionDeadlineUtc: deadline,
+    publishedAtUtc: null, canEdit: true, translations: [{ language: 'en', title: 'Equipment', description: 'Supply tables' }],
+  }
+  const writes: TenderDraftRequest[] = []
+  renderApp(`/entity/tenders/${tenderId}/edit`, false, (path, init) => {
+    if (path === record && init?.method === 'PATCH') {
+      writes.push(JSON.parse(String(init.body)) as TenderDraftRequest)
+      return Response.json({ ...tender, hasRequirementsPdf: true, technicalChecklist: writes[0].confirmTechnicalChecklist?.entries })
+    }
+    if (path === record) return Response.json(writes.length
+      ? { ...tender, hasRequirementsPdf: true, technicalChecklist: writes[0].confirmTechnicalChecklist?.entries } : tender)
+    if (path === `${entityApi}/technical-checklist/extract` && init?.method === 'POST') return Response.json({
+      pdfVersion: 'version-one', model: 'local', pagesRead: 1, pageCount: 2, partial: true,
+      suggestions: [{ requirement: 'Minimum warranty', page: 1, quote: 'Warranty: 24 months.', reason: 'The PDF sets a duration.' }],
+    })
+    return new Response(null, { status: 404 })
+  })
+  await user.upload(await screen.findByLabelText('Supporting requirements PDF (optional)'),
+    new File(['%PDF-1.7'], 'requirements.pdf', { type: 'application/pdf' }))
+  await user.click(screen.getByRole('button', { name: 'Extract from PDF' }))
+  expect(await screen.findByText('The PDF sets a duration.')).toBeInTheDocument()
+  expect(screen.getByText('Warranty: 24 months.')).toBeInTheDocument()
+  expect(screen.getByText('PDF page 1')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Save draft' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('Confirm the checklist')
+  expect(writes).toEqual([])
+
+  await user.click(screen.getByRole('button', { name: 'Arabic' }))
+  expect(document.documentElement.dir).toBe('rtl')
+  fireEvent.change(screen.getByLabelText('المتطلب 1'), { target: { value: 'Warranty of at least 24 months' } })
+  await user.click(screen.getByRole('button', { name: 'تأكيد المتطلبات' }))
+  await user.click(screen.getByRole('button', { name: 'حفظ المسودة' }))
+  expect(await screen.findByText('Warranty of at least 24 months')).toBeInTheDocument()
+  expect(writes[0].confirmTechnicalChecklist).toEqual({
+    pdfVersion: 'version-one',
+    entries: [{ requirement: 'Warranty of at least 24 months', page: 1, quote: 'Warranty: 24 months.' }],
+  })
+})
+
 it('creates, edits and publishes a bilingual tender through the staff screens', async () => {
   const user = userEvent.setup()
   const writes: { method: string; body?: TenderDraftRequest }[] = []

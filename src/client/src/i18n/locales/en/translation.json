@@ -21,7 +21,7 @@
   },
   "pricing": {
     "requirements": "Tender items and requirements",
-    "requirementsHint": "Define the items suppliers must price. The structured items are the official requirements. An optional PDF can provide more detail.",
+    "requirementsHint": "Define the items suppliers must price. Attach a PDF to provide technical specifications and prepare a technical checklist.",
     "invalidRequirements": "Enter a three-letter currency code and complete every item in English and Arabic. Quantities must be positive with up to three decimals. Use a PDF up to 5 MiB.",
     "split": "Technical and price weights",
     "technicalWeight": "Technical weight (%)",
@@ -531,5 +531,29 @@
     "FinancialReviewer": "Financial reviewer",
     "AwardOfficer": "Award officer",
     "SupplierRepresentative": "Supplier representative"
+  },
+  "technicalChecklist": {
+    "title": "Technical requirements checklist",
+    "hint": "Extract suggested requirements from the PDF or enter them yourself. Review the full document before confirming.",
+    "reconfirm": "The requirements PDF changed. Review and confirm its checklist before publishing.",
+    "extract": "Extract from PDF",
+    "add": "Add requirement",
+    "extracting": "Reading the PDF and checking source quotes…",
+    "noText": "No readable text was found. Review the PDF manually or upload a text-based copy.",
+    "extractFailed": "AI extraction is unavailable. Try again or add the requirements manually.",
+    "coverage": "Readable text sampled from {{read}} of {{count}} PDF pages.",
+    "partial": "Some content or suggestions could not be verified. Review the full PDF and add missing requirements.",
+    "demo": "The demo service read the PDF. Use the local AI model for suggestions, or add requirements manually.",
+    "none": "No technical requirement with a verified quote was found. Check the document and add any requirements manually.",
+    "requirement": "Requirement {{number}}",
+    "reason": "Why it was suggested",
+    "page": "PDF page {{page}}",
+    "remove": "Remove",
+    "removeEntry": "Remove requirement {{number}}",
+    "confirm": "Confirm requirements",
+    "discard": "Discard checklist changes",
+    "readyToSave": "Checklist confirmed. Save the draft to keep it.",
+    "confirmed": "Checklist confirmed",
+    "confirmBeforeSave": "Confirm the checklist or discard its changes before saving."
   }
 }

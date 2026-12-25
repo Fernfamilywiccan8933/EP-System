@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { BidQuote } from '../../api/bidApi'
-import type { TenderRequirements } from '../../api/tenderApi'
+import type { TechnicalRequirement, TenderRequirements } from '../../api/tenderApi'
 import { maxEnvelopeBytes } from '../../api/bidApi'
 import { languageFor } from './tenderPresentation'
 import type { DraftItem, DraftRequirements } from './tenderPricing'
@@ -66,15 +66,15 @@ export function RequirementsEditor({ draft, onChange, file, onFile, hasPdf, remo
   </fieldset>
 }
 
-export function RequirementsSummary({ requirements, download }: {
-  requirements?: TenderRequirements | null; download?: () => Promise<Blob>
+export function RequirementsSummary({ requirements, checklist, download }: {
+  requirements?: TenderRequirements | null; checklist?: TechnicalRequirement[] | null; download?: () => Promise<Blob>
 }) {
   const { t, i18n } = useTranslation()
   const heading = useId()
   const [downloadState, setDownloadState] = useState<'busy' | 'failed'>()
   const arabic = languageFor(i18n.language) === 'ar'
   const number = new Intl.NumberFormat(i18n.language)
-  if (!requirements && !download) return null
+  if (!requirements && !checklist?.length && !download) return null
 
   async function savePdf() {
     if (!download || downloadState === 'busy') return
@@ -104,6 +104,15 @@ export function RequirementsSummary({ requirements, download }: {
         </li>)}
       </ol>
     </>}
+    {Boolean(checklist?.length) && <div>
+      <h3>{t('technicalChecklist.title')}</h3>
+      <ol className="pricing-lines">
+        {checklist?.map((entry, index) => <li className="tender-description" key={index} dir="auto">
+          {entry.requirement}
+          {entry.page && entry.quote && <p><strong>{t('technicalChecklist.page', { page: entry.page })}</strong> <q dir="auto">{entry.quote}</q></p>}
+        </li>)}
+      </ol>
+    </div>}
     {download && <button type="button" className="btn btn--secondary" disabled={downloadState === 'busy'}
       onClick={() => void savePdf()}>{t('pricing.downloadPdf')}</button>}
     {downloadState === 'failed' && <p role="alert" className="form-card__error">{t('pricing.downloadFailed')}</p>}

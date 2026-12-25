@@ -33,6 +33,9 @@ public sealed class Tender : ITenantEntity
     public bool RequiresItemizedQuote { get; private set; }
     public byte[]? RequirementsPdf { get; private set; }
     public decimal? TechnicalWeight { get; private set; }
+    public string? TechnicalChecklistJson { get; private set; }
+
+    public bool TechnicalChecklistNeedsReview => TechnicalChecklistJson == "[]";
 
     public const decimal DefaultTechnicalWeight = 60m;
 
@@ -52,7 +55,25 @@ public sealed class Tender : ITenantEntity
         EnsureDraft();
         RequiresItemizedQuote |= requireItems || requirements is not null;
         if (requirements is not null) RequirementsJson = requirements;
-        if (pdf is not null || removePdf) RequirementsPdf = pdf;
+        if (removePdf)
+        {
+            RequirementsPdf = null;
+            TechnicalChecklistJson = null;
+        }
+        else if (pdf is not null)
+        {
+            if (TechnicalChecklistJson is not null && (RequirementsPdf is null || !pdf.AsSpan().SequenceEqual(RequirementsPdf)))
+                TechnicalChecklistJson = "[]";
+            RequirementsPdf = pdf;
+        }
+    }
+
+    public void ConfirmTechnicalChecklist(string checklist)
+    {
+        EnsureDraft();
+        if (RequirementsPdf is null || string.IsNullOrWhiteSpace(checklist) || checklist == "[]")
+            throw new InvalidOperationException("Confirmation requires a technical checklist and a requirements PDF.");
+        TechnicalChecklistJson = checklist;
     }
 
     public IReadOnlyCollection<TenderTranslation> Translations => _translations.AsReadOnly();
@@ -95,6 +116,9 @@ public sealed class Tender : ITenantEntity
         {
             throw new InvalidOperationException("Arabic and English translations are required to publish a tender.");
         }
+
+        if (TechnicalChecklistNeedsReview)
+            throw new InvalidOperationException("Review the technical checklist for the current PDF before publishing.");
 
         PublishedAtUtc = now.ToUniversalTime();
         Status = TenderStatus.Published;

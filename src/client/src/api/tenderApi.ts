@@ -5,7 +5,15 @@ export type TenderItem = {
   descriptionEn?: string | null; descriptionAr?: string | null
 }
 export type TenderRequirements = { currency: string; technicalWeight: number; items: TenderItem[] }
-type RequirementFields = { requirements?: TenderRequirements | null; hasRequirementsPdf?: boolean; technicalWeight?: number }
+export type TechnicalRequirement = { requirement: string; page?: number | null; quote?: string | null }
+type RequirementFields = {
+  requirements?: TenderRequirements | null; hasRequirementsPdf?: boolean; technicalWeight?: number
+  technicalChecklist?: TechnicalRequirement[] | null
+}
+export type ChecklistExtraction = {
+  pdfVersion: string; model: string; pagesRead: number; pageCount: number; partial: boolean
+  suggestions: (TechnicalRequirement & { reason: string })[]
+}
 
 export type TenderLanguage = 'ar' | 'en'
 export type TenderStatus = 'Draft' | 'Published'
@@ -33,6 +41,8 @@ export type EntityTender = Omit<EntityTenderListItem, 'titles'> & RequirementFie
   translations: TenderTranslation[]
   canEdit: boolean
   requiresItemizedQuote?: boolean
+  technicalChecklistNeedsReview?: boolean
+  requirementsPdfVersion?: string | null
 }
 export type SupplierTender = Omit<SupplierTenderListItem, 'titles'> & RequirementFields & {
   publishedAtUtc: string
@@ -42,6 +52,7 @@ export type TenderDraftRequest = {
   submissionDeadlineUtc?: string; translations?: TenderTranslation[]; requirements?: TenderRequirements
   requireItemizedQuote?: boolean; requirementsPdf?: string; removeRequirementsPdf?: boolean
   technicalWeight?: number
+  confirmTechnicalChecklist?: { pdfVersion?: string | null; entries: TechnicalRequirement[] }
 }
 
 const entityPath = (entityId: string) => `/api/entities/${entityId}/tenders`
@@ -73,9 +84,25 @@ export function getSupplierTender(supplierId: string, tenderId: string, signal: 
   return apiFetch<SupplierTender>(`${supplierPath(supplierId)}/${tenderId}`, { signal })
 }
 
-export function downloadRequirements(kind: 'entity' | 'supplier', id: string, tenderId: string) {
+export function downloadRequirements(kind: 'entity' | 'supplier', id: string, tenderId: string, signal?: AbortSignal) {
   const path = kind === 'entity' ? entityPath(id) : supplierPath(id)
-  return apiFetch<Blob>(`${path}/${tenderId}/requirements-pdf`, { responseType: 'blob' })
+  return apiFetch<Blob>(`${path}/${tenderId}/requirements-pdf`, { responseType: 'blob', signal })
+}
+
+export function encodeRequirementsPdf(pdf: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error)
+    reader.onload = () => resolve(String(reader.result).split(',', 2)[1])
+    reader.readAsDataURL(pdf)
+  })
+}
+
+export async function extractTechnicalChecklist(entityId: string, pdf: Blob, signal: AbortSignal) {
+  const document = await encodeRequirementsPdf(pdf)
+  return apiFetch<ChecklistExtraction>(`${entityPath(entityId)}/technical-checklist/extract`, {
+    method: 'POST', body: JSON.stringify({ document }), signal,
+  })
 }
 
 export function createTender(entityId: string, draft: TenderDraftRequest) {

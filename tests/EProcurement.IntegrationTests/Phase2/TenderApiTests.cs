@@ -38,6 +38,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     {
         public const string Key = "test-key-for-the-local-advisory-service";
         public List<AdvisoryEvidence> Requests { get; } = [];
+        public List<TechnicalChecklistController.ExtractRequest> ChecklistRequests { get; } = [];
         public HttpStatusCode NextResponse { get; set; } = HttpStatusCode.OK;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -47,6 +48,16 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             byte[] signedPayload = [.. Encoding.UTF8.GetBytes(timestamp + "."), .. bytes];
             var expected = HMACSHA256.HashData(Encoding.UTF8.GetBytes(Key), signedPayload);
             Assert.Equal(Convert.ToHexStringLower(expected), Assert.Single(request.Headers.GetValues("X-Advisory-Signature")));
+            if (request.RequestUri?.AbsolutePath == "/extract-requirements")
+            {
+                ChecklistRequests.Add(JsonSerializer.Deserialize<TechnicalChecklistController.ExtractRequest>(bytes,
+                    new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new TechnicalChecklistController.LocalExtraction("stub", 1, 2, true,
+                        [new("Minimum warranty of 24 months", 1, "Warranty: 24 months.", "The document sets the minimum warranty.")])),
+                };
+            }
             Requests.Add(JsonSerializer.Deserialize<AdvisoryEvidence>(bytes, new JsonSerializerOptions(JsonSerializerDefaults.Web))!);
             var status = NextResponse;
             NextResponse = HttpStatusCode.OK;
@@ -59,6 +70,70 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
 
     private static readonly TenderTranslationInput English = new("en", "Original title", "English description");
     private static readonly TenderTranslationInput Arabic = new("ar", "مناقصة", "وصف المناقصة");
+
+    [Fact]
+    public async Task TechnicalChecklist_RequiresConfirmationForTheCurrentPdf_AndLocksOnPublication()
+    {
+        using var baseFactory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
+        using var advisory = new AdvisoryRecorder();
+        using var factory = baseFactory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Advisory:SigningKey"] = AdvisoryRecorder.Key,
+            }));
+            builder.ConfigureTestServices(services => services.AddHttpClient(BidAdvisoryController.ClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => advisory));
+        });
+        var entity = await CreateEntityAsync(factory);
+        var (publisher, _) = await CreateActorAsync(factory, entity, RoleNames.ProcurementOfficer);
+        var (admin, _) = await CreateActorAsync(factory, entity, RoleNames.EntityAdministrator);
+        var original = "%PDF-1.7 original"u8.ToArray();
+        var replacement = "%PDF-1.7 replacement"u8.ToArray();
+        var extractPath = $"{Tenders(entity)}/technical-checklist/extract";
+        using var denied = await admin.SendAsync(HttpMethod.Post, extractPath, new { document = original });
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+        using var invalid = await publisher.SendAsync(HttpMethod.Post, extractPath, new { document = "plain text"u8.ToArray() });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+        Assert.Empty(advisory.ChecklistRequests);
+
+        using var extracted = await publisher.SendAsync(HttpMethod.Post, extractPath, new { document = original });
+        Assert.Equal(HttpStatusCode.OK, extracted.StatusCode);
+        var result = (await extracted.Content.ReadFromJsonAsync<TechnicalChecklistController.ChecklistExtraction>())!;
+        var suggestion = Assert.Single(result.Suggestions);
+        Assert.Equal(original, Assert.Single(advisory.ChecklistRequests).Document);
+        Assert.Equal("The document sets the minimum warranty.", suggestion.Reason);
+        Assert.True(result.Partial);
+        var confirmed = new TechnicalRequirement("Warranty of 24 months or longer", suggestion.Page, suggestion.Quote);
+        var confirmation = new ConfirmTechnicalChecklist(result.PdfVersion, [confirmed]);
+        using var created = await publisher.SendAsync(HttpMethod.Post, Tenders(entity),
+            new TenderDraftRequest(DateTimeOffset.UtcNow.AddHours(2), [English, Arabic], RequirementsPdf: original,
+                ConfirmTechnicalChecklist: confirmation));
+        var draft = await ReadTenderAsync(created, HttpStatusCode.Created);
+        Assert.Equal(confirmed, Assert.Single(draft.TechnicalChecklist!));
+        var url = $"{Tenders(entity)}/{draft.Id}";
+
+        using var changed = await publisher.SendAsync(HttpMethod.Patch, url, new TenderDraftRequest(null, null, RequirementsPdf: replacement));
+        var updated = await ReadTenderAsync(changed, HttpStatusCode.OK);
+        Assert.True(updated.TechnicalChecklistNeedsReview);
+        Assert.Null(updated.TechnicalChecklist);
+        using var stale = await publisher.SendAsync(HttpMethod.Patch, url, new TenderDraftRequest(null, null, ConfirmTechnicalChecklist: confirmation));
+        Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
+        using var premature = await publisher.SendAsync(HttpMethod.Post, $"{url}/publish");
+        Assert.Equal(HttpStatusCode.Conflict, premature.StatusCode);
+
+        var manual = new TechnicalRequirement("Warranty of 36 months or longer");
+        using var edited = await publisher.SendAsync(HttpMethod.Patch, url,
+            new TenderDraftRequest(null, null, ConfirmTechnicalChecklist: new(updated.RequirementsPdfVersion, [manual])));
+        Assert.False((await ReadTenderAsync(edited, HttpStatusCode.OK)).TechnicalChecklistNeedsReview);
+        using var published = await publisher.SendAsync(HttpMethod.Post, $"{url}/publish");
+        var saved = await ReadTenderAsync(published, HttpStatusCode.OK);
+        Assert.Equal(manual, Assert.Single(saved.TechnicalChecklist!));
+        Assert.Null(saved.RequirementsPdfVersion);
+        using var locked = await publisher.SendAsync(HttpMethod.Patch, url,
+            new TenderDraftRequest(null, null, ConfirmTechnicalChecklist: new(updated.RequirementsPdfVersion, [confirmed])));
+        Assert.Equal(HttpStatusCode.Conflict, locked.StatusCode);
+    }
 
     [Fact]
     public async Task CreateEditAndPublish_PreservesTranslationsAndAuditsChanges()

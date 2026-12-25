@@ -27,13 +27,14 @@ public sealed record PublishedTenderFilter(
 public sealed record PublishedTenderResponse(
     Guid Id, string EntityNameEn, string EntityNameAr, DateTimeOffset SubmissionDeadlineUtc,
     DateTimeOffset PublishedAtUtc, IReadOnlyList<TenderTranslationInput> Translations,
-    TenderRequirements? Requirements = null, bool HasRequirementsPdf = false, decimal TechnicalWeight = Tender.DefaultTechnicalWeight);
+    TenderRequirements? Requirements = null, bool HasRequirementsPdf = false, decimal TechnicalWeight = Tender.DefaultTechnicalWeight,
+    IReadOnlyList<TechnicalRequirement>? TechnicalChecklist = null);
 
 public sealed record TenderDraftRequest(
     DateTimeOffset? SubmissionDeadlineUtc,
     IReadOnlyList<TenderTranslationInput>? Translations, TenderRequirements? Requirements = null,
     bool RequireItemizedQuote = false, byte[]? RequirementsPdf = null, bool RemoveRequirementsPdf = false,
-    decimal? TechnicalWeight = null);
+    decimal? TechnicalWeight = null, ConfirmTechnicalChecklist? ConfirmTechnicalChecklist = null);
 
 public sealed record PublishTenderRequest(DateTimeOffset? SubmissionDeadlineUtc);
 
@@ -46,7 +47,8 @@ public sealed record TenderResponse(
     DateTimeOffset? PublishedAtUtc,
     IReadOnlyList<TenderTranslationInput> Translations,
     bool CanEdit, TenderRequirements? Requirements = null, bool HasRequirementsPdf = false, bool RequiresItemizedQuote = false,
-    decimal TechnicalWeight = Tender.DefaultTechnicalWeight);
+    decimal TechnicalWeight = Tender.DefaultTechnicalWeight, IReadOnlyList<TechnicalRequirement>? TechnicalChecklist = null,
+    bool TechnicalChecklistNeedsReview = false, string? RequirementsPdfVersion = null);
 
 public interface ITenderService
 {

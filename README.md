@@ -149,7 +149,9 @@ The API uses ASP.NET Core Data Protection for invitation links. Keep its key rin
 
 ### Tender API
 
-Sign in and select the active government entity. Use `/api/entities/{governmentEntityId}/tenders` as the base path.
+Sign in as a government user. Your active entity is set automatically. Use `/api/entities/{governmentEntityId}/tenders` as the base path.
+
+In a tender draft, attach a requirements PDF and select **Extract from PDF**. With the local advisory model running, each proposed technical requirement includes a reason, page number, and checked source quote. Review the whole PDF, edit or add criteria, select **Confirm requirements**, then save the draft. Publishing locks the checklist and makes it visible to eligible suppliers. If the PDF is replaced after confirmation, the checklist must be confirmed again before publication.
 
 | Method and path | Access and behavior |
 | --- | --- |

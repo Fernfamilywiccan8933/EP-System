@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
-from main import app
+from main import Suggestion, Suggestions, app
 
 
 KEY = "a-long-test-key-for-the-advisory-service"
@@ -23,13 +23,16 @@ class AdvisoryTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, {"Advisory__SigningKey": KEY, "ADVISORY_PROVIDER": "stub"}))
 
     def analyze(self, language, pdf, *, signed=True, expired=False):
-        payload = json.dumps({
+        return self.post_signed("/analyze", {
             "envelope": "technical", "language": language, "requirements": "Classroom furniture",
             "document": base64.b64encode(pdf).decode("ascii"),
-        }).encode("utf-8")
+        }, signed=signed, expired=expired)
+
+    def post_signed(self, route, body, *, signed=True, expired=False):
+        payload = json.dumps(body).encode("utf-8")
         timestamp = str(int(time.time()) - (120 if expired else 0))
         signature = hmac.new(KEY.encode(), timestamp.encode() + b"." + payload, hashlib.sha256).hexdigest()
-        return self.client.post("/analyze", content=payload, headers={
+        return self.client.post(route, content=payload, headers={
             "X-Advisory-Timestamp": timestamp, "X-Advisory-Signature": signature if signed else "0" * 64,
         })
 
@@ -53,3 +56,29 @@ class AdvisoryTests(unittest.TestCase):
         response = self.analyze("en", b"%PDF-1.7 truncated")
         self.assertEqual(response.status_code, 422)
         self.assertNotIn("summary", response.json())
+
+    def test_checklist_filters_quotes_without_matching_page_evidence(self):
+        body = {"language": "ar", "document": base64.b64encode(b"%PDF-test").decode()}
+        extraction = {"pageCount": 3, "partial": True, "pages": [{"page": 2, "text": "Warranty: 24 months."}]}
+        valid = Suggestion(requirement="Warranty minimum", page=2, quote="Warranty: 24 months.",
+                           reason="The tender sets the warranty duration.")
+        wrong_page = valid.model_copy(update={"page": 1})
+        wrong_quote = valid.model_copy(update={"quote": "Warranty: 36 months."})
+        with patch.dict(os.environ, {"ADVISORY_PROVIDER": "local"}), \
+             patch("main.extract_document", return_value=json.dumps(extraction)) as parser, \
+             patch("main.ollama_checklist", return_value=Suggestions(suggestions=[valid, wrong_page, wrong_quote])) as model:
+            response = self.post_signed("/extract-requirements", body)
+            rejected = self.post_signed("/extract-requirements", body, signed=False)
+        self.assertEqual(rejected.status_code, 403)
+        parser.assert_called_once()
+        model.assert_awaited_once_with("ar", extraction["pages"])
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual(result["suggestions"], [valid.model_dump() | {"requirement": valid.quote}])
+        self.assertEqual(result["pagesRead"], 1)
+        self.assertTrue(result["partial"])
+
+    def test_checklist_reports_unreadable_document(self):
+        response = self.post_signed("/extract-requirements",
+                                    {"language": "en", "document": base64.b64encode(b"%PDF-loop").decode()})
+        self.assertEqual(response.status_code, 422)

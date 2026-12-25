@@ -11,6 +11,7 @@ builder.Services.AddApplication();
 builder.Services.AddDataProtection().SetApplicationName("EProcurement");
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddApi(builder.Configuration, builder.Environment);
+builder.Services.AddScoped<LocalAdvisoryClient>();
 builder.Services.AddHttpClient(BidAdvisoryController.ClientName, client =>
 {
     client.BaseAddress = new Uri("http://127.0.0.1:8001/");
