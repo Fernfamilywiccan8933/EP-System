@@ -301,9 +301,8 @@ time {
   margin: 10vh auto;
   text-align: center;
 }
-.login-page__main svg {
+.login-page__main .brand-mark {
   justify-self: center;
-  color: var(--accent);
 }
 .login-page__main form {
   text-align: start;

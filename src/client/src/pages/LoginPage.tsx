@@ -1,10 +1,10 @@
 import { Link } from 'react-router-dom'
-import { Activity } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Navigate, useLocation } from 'react-router-dom'
 import { ApiError } from '../api/httpClient'
 import { useAuth } from '../auth/AuthContext'
+import { BrandMark } from '../components/BrandMark'
 import { LanguageSwitcher } from '../components/LanguageSwitcher'
 import { LoadingPanel } from '../components/LoadingPanel'
 import { returnDestination } from '../routes/returnDestination'
@@ -50,7 +50,7 @@ export function LoginPage() {
         <LanguageSwitcher />
       </header>
       <main className="login-page__main">
-        <Activity size={38} aria-hidden />
+        <BrandMark size={38} />
         <h1 className="login-page__title" data-browser-title={t('auth.signIn')}>{t('app.title')}</h1>
         <p className="login-page__subtitle">{t('auth.signInSubtitle')}</p>
         <form className="form-card" onSubmit={(e) => void handleSubmit(e)}>

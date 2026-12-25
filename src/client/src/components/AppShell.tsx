@@ -1,6 +1,5 @@
 import { useRef, useState } from 'react'
 import {
-  Activity,
   Bell,
   Building2,
   Files,
@@ -15,6 +14,7 @@ import {
 import { useTranslation } from 'react-i18next'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../auth/AuthContext'
+import { BrandMark } from './BrandMark'
 import { workspaceActions } from '../auth/workspaceActions'
 import { ContextBadge } from './ContextBadge'
 import { LanguageSwitcher } from './LanguageSwitcher'
@@ -116,7 +116,7 @@ export function AppShell() {
           <Menu size={19} />
         </button>
         <Link to="/" className="brand" aria-label={t('app.title')}>
-          <Activity size={36} />
+          <BrandMark size={36} />
           <span>
             <small>{t('command.brand')}</small>
             {t('command.product')}

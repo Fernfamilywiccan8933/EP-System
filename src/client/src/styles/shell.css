@@ -44,7 +44,6 @@
   letter-spacing: 0.02em;
   flex: none;
 }
-.brand svg,
 .mobile,
 .drawer button {
   color: var(--accent);
@@ -254,8 +253,9 @@
   .brand small {
     font-size: 9px;
   }
-  .brand svg {
+  .brand .brand-mark {
     width: 28px;
+    height: 28px;
   }
   .user-menu {
     margin-inline-start: auto;
