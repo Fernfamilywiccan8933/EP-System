@@ -73,6 +73,8 @@ public sealed class TenderService(
             .SingleOrDefaultAsync(item => item.Id == tenderId && item.GovernmentEntityId == governmentEntityId, cancellationToken)
             ?? throw NotFound();
         var canEdit = tender.Status == TenderStatus.Draft && await permissions.HasPermissionAsync(actorId,
+            PermissionNames.EntityTendersCreate, governmentEntityId, null, null, null, cancellationToken)
+            && await permissions.HasPermissionAsync(actorId,
             PermissionNames.TenderUpdate, governmentEntityId, null, tenderId, null, cancellationToken);
         return Map(tender, canEdit);
     }
@@ -109,7 +111,7 @@ public sealed class TenderService(
             GovernmentEntityId = governmentEntityId,
             TenderId = tender.Id,
             EntityMembershipId = activeMembershipId,
-            RoleDefinitionId = RbacCatalog.GetRole(RoleNames.TenderCreator).Id,
+            RoleDefinitionId = RbacCatalog.GetRole(RoleNames.ProcurementOfficer).Id,
         });
         await SaveAsync(tender, actorId, AuditActions.Entity.TenderCreated, cancellationToken);
         return Map(tender, canEdit: true);
@@ -119,6 +121,8 @@ public sealed class TenderService(
         Guid governmentEntityId, Guid tenderId, TenderDraftRequest draft, CancellationToken cancellationToken)
     {
         var actorId = RequireActor(governmentEntityId);
+        if (!await permissions.HasPermissionAsync(actorId, PermissionNames.EntityTendersCreate, governmentEntityId, null, null, null, cancellationToken))
+            throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
         await AuthService.EnsureValidAsync(validator, draft, cancellationToken);
         if (draft.SubmissionDeadlineUtc is null && draft.Translations is not { Count: > 0 }
             && draft.Requirements is null && draft.RequirementsPdf is null && !draft.RemoveRequirementsPdf

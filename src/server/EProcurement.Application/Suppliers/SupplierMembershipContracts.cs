@@ -8,7 +8,7 @@ public sealed record SupplierMembershipResponse(
     string Email,
     string Status,
     IReadOnlyList<string> Roles,
-    DateTimeOffset CreatedAtUtc);
+    DateTimeOffset CreatedAtUtc, bool CanManageUsers = false);
 
 public interface ISupplierMembershipService
 {
@@ -22,4 +22,6 @@ public interface ISupplierMembershipService
         Guid supplierOrganizationId,
         CreateSupplierMembershipRequest request,
         CancellationToken cancellationToken = default);
+
+    Task RevokeAsync(Guid supplierOrganizationId, Guid membershipId, CancellationToken cancellationToken = default);
 }

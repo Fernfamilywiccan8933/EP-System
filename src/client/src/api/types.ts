@@ -59,7 +59,7 @@ export type EntityMembershipResponse = {
   createdAtUtc: string
 }
 
-export type SupplierMembershipResponse = EntityMembershipResponse
+export type SupplierMembershipResponse = EntityMembershipResponse & { canManageUsers: boolean }
 
 export type AuditResourceName = { nameEn: string; nameAr?: string | null; code?: string | null }
 

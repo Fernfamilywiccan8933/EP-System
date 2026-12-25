@@ -4,8 +4,8 @@ using EProcurement.Domain.Bids;
 
 namespace EProcurement.Application.Bids;
 
-public sealed record AssignCommitteeMemberRequest([Required, EmailAddress, StringLength(254)] string Email);
-public sealed record TenderCommitteeMemberResponse(Guid MembershipId, string Email);
+public sealed record AssignCommitteeMemberRequest([Required, EmailAddress, StringLength(254)] string Email, bool CanReviewTechnical, bool CanReviewFinancial);
+public sealed record TenderCommitteeMemberResponse(Guid MembershipId, string Email, bool CanReviewTechnical, bool CanReviewFinancial);
 public sealed record TechnicalOpeningResponse(DateTimeOffset? OpenedAtUtc);
 public sealed record TechnicalBidResponse(Guid Id, DateTimeOffset SubmittedAtUtc, bool HasTechnicalDocument, TechnicalEvaluationResponse? Evaluation);
 public sealed record AdvisoryEvidence(string Envelope, string Language, byte[] Document, string Requirements);
@@ -13,7 +13,7 @@ public sealed record AdvisoryEvidence(string Envelope, string Language, byte[] D
 public interface IBidOpeningService
 {
     Task<IReadOnlyList<TenderCommitteeMemberResponse>> ListCommitteeAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken);
-    Task<TenderCommitteeMemberResponse> AssignAsync(Guid entityId, Guid tenderId, string email, CancellationToken cancellationToken);
+    Task<TenderCommitteeMemberResponse> AssignAsync(Guid entityId, Guid tenderId, AssignCommitteeMemberRequest assignment, CancellationToken cancellationToken);
     Task RemoveAsync(Guid entityId, Guid tenderId, Guid membershipId, CancellationToken cancellationToken);
     Task<TechnicalOpeningResponse> GetOpeningAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken);
     Task<TechnicalOpeningResponse> OpenTechnicalAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken);

@@ -30,33 +30,45 @@ internal sealed class BidOpeningService(
                       join user in db.Users on membership.UserId equals user.Id
                       where membership.Status == MembershipStatus.Active && !user.IsDisabled
                       orderby user.Email
-                      select new TenderCommitteeMemberResponse(membership.Id, user.Email!)).ToListAsync(cancellationToken);
+                      select new TenderCommitteeMemberResponse(membership.Id, user.Email!, assignment.CanReviewTechnical, assignment.CanReviewFinancial)).ToListAsync(cancellationToken);
     }
 
     public async Task<TenderCommitteeMemberResponse> AssignAsync(
-        Guid entityId, Guid tenderId, string email, CancellationToken cancellationToken)
+        Guid entityId, Guid tenderId, AssignCommitteeMemberRequest assignment, CancellationToken cancellationToken)
     {
         var actor = RequireActor(entityId);
+        if (!assignment.CanReviewTechnical && !assignment.CanReviewFinancial)
+            throw new AppException(400, ErrorCodes.Validation, "Select at least one reviewer role.");
+
         await LockTenderAsync(entityId, tenderId, cancellationToken);
-        var normalizedEmail = email.Trim().ToUpperInvariant();
+        var normalizedEmail = assignment.Email.Trim().ToUpperInvariant();
         var member = await (from membership in db.EntityMemberships
                             join user in db.Users on membership.UserId equals user.Id
                             where membership.GovernmentEntityId == entityId && membership.Status == MembershipStatus.Active
                                 && user.NormalizedEmail == normalizedEmail && !user.IsDisabled
-                            select new TenderCommitteeMemberResponse(membership.Id, user.Email!))
+                            select new TenderCommitteeMemberResponse(membership.Id, user.Email!, assignment.CanReviewTechnical,
+                                assignment.CanReviewFinancial))
             .SingleOrDefaultAsync(cancellationToken) ?? throw NotFound();
 
-        if (!await Committee(entityId, tenderId).AnyAsync(item => item.EntityMembershipId == member.MembershipId, cancellationToken))
+        var existing = await Committee(entityId, tenderId)
+            .SingleOrDefaultAsync(item => item.EntityMembershipId == member.MembershipId, cancellationToken);
+        if (existing is not null && existing.CanReviewTechnical == member.CanReviewTechnical
+            && existing.CanReviewFinancial == member.CanReviewFinancial)
+            return member;
+
+        if (existing is null)
         {
-            db.TenderCommitteeMembers.Add(new TenderCommitteeMember
+            existing = new TenderCommitteeMember
             {
                 GovernmentEntityId = entityId, TenderId = tenderId, EntityMembershipId = member.MembershipId,
-            });
-            StageAudit(AuditActions.Entity.CommitteeMemberAssigned, nameof(Tender), tenderId, actor, entityId,
-                new { membershipId = member.MembershipId });
-            await db.SaveChangesAsync(cancellationToken);
+            };
+            db.TenderCommitteeMembers.Add(existing);
         }
-
+        existing.CanReviewTechnical = member.CanReviewTechnical;
+        existing.CanReviewFinancial = member.CanReviewFinancial;
+        StageAudit(AuditActions.Entity.CommitteeMemberAssigned, nameof(Tender), tenderId, actor, entityId,
+            new { membershipId = member.MembershipId, member.CanReviewTechnical, member.CanReviewFinancial });
+        await db.SaveChangesAsync(cancellationToken);
         return member;
     }
 
@@ -77,7 +89,7 @@ internal sealed class BidOpeningService(
         if (!await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityBidsOpen, cancellationToken)
             && !await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityTendersManageCommittee, cancellationToken))
         {
-            await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+            await RequireReviewerAsync(entityId, tenderId, actor, null, cancellationToken);
         }
 
         await GetTenderAsync(entityId, tenderId, cancellationToken);
@@ -198,21 +210,22 @@ internal sealed class BidOpeningService(
         var actor = RequireActor(entityId);
         var canOpen = await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityBidsOpen, cancellationToken);
         var canManage = await HasEntityPermissionAsync(actor, entityId, PermissionNames.EntityTendersManageCommittee, cancellationToken);
-        var canReview = await IsCommitteeAsync(entityId, tenderId, actor, cancellationToken);
-        if (!canOpen && !canManage && !canReview) throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
+        var canReviewTechnical = await IsReviewerAsync(entityId, tenderId, actor, BidEnvelope.Technical, cancellationToken);
+        var canReviewFinancial = await IsReviewerAsync(entityId, tenderId, actor, BidEnvelope.Financial, cancellationToken);
+        if (!canOpen && !canManage && !canReviewTechnical && !canReviewFinancial) throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
         await GetTenderAsync(entityId, tenderId, cancellationToken);
         var technical = await OpenedAtAsync(entityId, tenderId, cancellationToken);
         var financial = await FinancialOpeningFor(entityId, tenderId).SingleOrDefaultAsync(cancellationToken);
         var requirements = await db.Tenders.Where(item => item.GovernmentEntityId == entityId && item.Id == tenderId)
             .Select(item => item.RequirementsJson).SingleAsync(cancellationToken);
         var locked = false;
-        if (financial is not null && canReview)
+        if (financial is not null && canReviewFinancial)
         {
-            await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
+            await EnableFinancialAccessAsync(entityId, tenderId, cancellationToken);
             locked = await db.OfficialScoringRuns.AnyAsync(run => run.GovernmentEntityId == entityId && run.TenderId == tenderId, cancellationToken);
         }
 
-        return new EvaluationWorkspaceResponse(technical, financial?.OpenedAtUtc, financial?.Currency, canReview, canOpen, canManage,
+        return new EvaluationWorkspaceResponse(technical, financial?.OpenedAtUtc, financial?.Currency, canReviewTechnical, canReviewFinancial, canOpen, canManage,
             TenderService.ReadRequirements(requirements)?.Currency, locked);
     }
 
@@ -220,7 +233,7 @@ internal sealed class BidOpeningService(
         Guid entityId, Guid tenderId, Guid bidId, TechnicalEvaluationRequest evaluation, CancellationToken cancellationToken)
     {
         var actor = RequireActor(entityId);
-        await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+        await RequireReviewerAsync(entityId, tenderId, actor, BidEnvelope.Technical, cancellationToken);
         await LockTenderAsync(entityId, tenderId, cancellationToken);
         await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
 
@@ -317,7 +330,7 @@ internal sealed class BidOpeningService(
         Guid entityId, Guid tenderId, Guid bidId, FinancialEvaluationRequest evaluation, CancellationToken cancellationToken)
     {
         var actor = RequireActor(entityId);
-        await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+        await RequireReviewerAsync(entityId, tenderId, actor, BidEnvelope.Financial, cancellationToken);
         var tender = await LockTenderAsync(entityId, tenderId, cancellationToken);
         await EnableFinancialAccessAsync(entityId, tenderId, cancellationToken);
         if (await db.OfficialScoringRuns.AnyAsync(item => item.GovernmentEntityId == entityId && item.TenderId == tenderId, cancellationToken))
@@ -361,7 +374,7 @@ internal sealed class BidOpeningService(
 
     private async Task<Guid> EnableFinancialAccessAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
     {
-        var actor = await EnableTechnicalAccessAsync(entityId, tenderId, cancellationToken);
+        var actor = await EnableReviewerAccessAsync(entityId, tenderId, BidEnvelope.Financial, cancellationToken);
         if (!await FinancialOpeningFor(entityId, tenderId).AnyAsync(cancellationToken))
             throw new AppException(409, ErrorCodes.FinancialEnvelopeSealed, "Financial envelopes are sealed.");
         return actor;
@@ -384,10 +397,14 @@ internal sealed class BidOpeningService(
         db.BidDocuments.Where(file => file.GovernmentEntityId == bid.GovernmentEntityId && file.TenderId == bid.TenderId
             && file.SupplierId == bid.SupplierId && file.Envelope == envelope);
 
-    private async Task<Guid> EnableTechnicalAccessAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken)
+    private Task<Guid> EnableTechnicalAccessAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken) =>
+        EnableReviewerAccessAsync(entityId, tenderId, BidEnvelope.Technical, cancellationToken);
+
+    private async Task<Guid> EnableReviewerAccessAsync(Guid entityId, Guid tenderId, BidEnvelope envelope,
+        CancellationToken cancellationToken)
     {
         var actor = RequireActor(entityId);
-        await RequireCommitteeAsync(entityId, tenderId, actor, cancellationToken);
+        await RequireReviewerAsync(entityId, tenderId, actor, envelope, cancellationToken);
         if (await OpenedAtAsync(entityId, tenderId, cancellationToken) is null)
         {
             throw new AppException(409, ErrorCodes.TechnicalEnvelopeSealed, "The technical envelope stays sealed until it is formally opened.");
@@ -399,17 +416,22 @@ internal sealed class BidOpeningService(
         return actor;
     }
 
-    private async Task RequireCommitteeAsync(Guid entityId, Guid tenderId, Guid actor, CancellationToken cancellationToken)
+    private async Task RequireReviewerAsync(Guid entityId, Guid tenderId, Guid actor, BidEnvelope? envelope,
+        CancellationToken cancellationToken)
     {
-        if (!await IsCommitteeAsync(entityId, tenderId, actor, cancellationToken))
+        if (!await IsReviewerAsync(entityId, tenderId, actor, envelope, cancellationToken))
             throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
     }
 
-    private Task<bool> IsCommitteeAsync(Guid entityId, Guid tenderId, Guid actor, CancellationToken cancellationToken) =>
+    private Task<bool> IsReviewerAsync(Guid entityId, Guid tenderId, Guid actor, BidEnvelope? envelope,
+        CancellationToken cancellationToken) =>
         (from assignment in Committee(entityId, tenderId)
-                            join membership in db.EntityMemberships on assignment.EntityMembershipId equals membership.Id
-                            where membership.UserId == actor && membership.Status == MembershipStatus.Active
-                            select assignment).AnyAsync(cancellationToken);
+         join membership in db.EntityMemberships on assignment.EntityMembershipId equals membership.Id
+         join user in db.Users on membership.UserId equals user.Id
+         where membership.UserId == actor && membership.Status == MembershipStatus.Active && !user.IsDisabled
+            && ((envelope != BidEnvelope.Financial && assignment.CanReviewTechnical)
+                || (envelope != BidEnvelope.Technical && assignment.CanReviewFinancial))
+         select assignment).AnyAsync(cancellationToken);
 
     private Task<bool> HasEntityPermissionAsync(Guid actor, Guid entityId, string permission, CancellationToken cancellationToken) =>
         permissions.HasPermissionAsync(actor, permission, entityId, null, null, null, cancellationToken);

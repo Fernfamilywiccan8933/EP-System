@@ -41,6 +41,7 @@ public static class AuditActions
     public static class Platform
     {
         public const string AccountInvited = "platform.account.invited";
+        public const string SupplierUserManagementChanged = "platform.supplier.user_management_changed";
         public const string SupplierCreated = "platform.supplier.created";
         public const string EntityCreated = "platform.entity.created";
         public const string EntitySuspended = "platform.entity.suspended";
@@ -53,6 +54,8 @@ public static class AuditActions
     public static class Supplier
     {
         public const string MembershipCreated = "supplier.membership.created";
+        public const string MembershipRevoked = "supplier.membership.revoked";
+        public const string AccountInvited = "supplier.account.invited";
         public const string BidDocumentUploaded = "supplier.bid_document.uploaded";
         public const string BidDocumentDownloaded = "supplier.bid_document.downloaded";
     }
@@ -95,6 +98,7 @@ public static class AuditActions
         Platform.EntityCreated,
         Platform.AccountInvited,
         Platform.SupplierCreated,
+        Platform.SupplierUserManagementChanged,
         Platform.EntitySuspended,
         Platform.EntityReactivated,
         Platform.EntityUpdated,
@@ -105,6 +109,8 @@ public static class AuditActions
     public static IReadOnlyList<string> SupplierMutations { get; } =
     [
         Supplier.MembershipCreated,
+        Supplier.MembershipRevoked,
+        Supplier.AccountInvited,
         Supplier.BidDocumentUploaded,
         Supplier.BidDocumentDownloaded,
     ];

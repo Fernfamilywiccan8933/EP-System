@@ -65,7 +65,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
     {
         using var factory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
         var entity = await CreateEntityAsync(factory);
-        var creator = await CreateActorAsync(factory, entity, RoleNames.TenderCreator);
+        var creator = await CreateActorAsync(factory, entity, RoleNames.ProcurementOfficer);
         var publisher = await CreateActorAsync(factory, entity, RoleNames.ProcurementOfficer);
         var deadline = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.AddHours(2).ToUnixTimeSeconds())
             .AddTicks(3).ToOffset(TimeSpan.FromHours(3));
@@ -79,8 +79,9 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.Equal(TimeSpan.Zero, draft.SubmissionDeadlineUtc.Offset);
         Assert.Equal(deadline.AddTicks(-3), draft.SubmissionDeadlineUtc);
 
-        using var creatorPublish = await creator.Session.SendAsync(HttpMethod.Post, $"{url}/publish");
-        Assert.Equal(HttpStatusCode.Forbidden, creatorPublish.StatusCode);
+        var entityAdmin = await CreateActorAsync(factory, entity, RoleNames.EntityAdministrator);
+        using var adminPublish = await entityAdmin.Session.SendAsync(HttpMethod.Post, $"{url}/publish");
+        Assert.Equal(HttpStatusCode.Forbidden, adminPublish.StatusCode);
         using var incomplete = await publisher.Session.SendAsync(HttpMethod.Post, $"{url}/publish");
         Assert.Equal(HttpStatusCode.Conflict, incomplete.StatusCode);
 
@@ -119,8 +120,8 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         using var factory = await Phase1IntegrationSupport.CreateFactoryAsync(fixture);
         var entity = await CreateEntityAsync(factory);
         var otherEntity = await CreateEntityAsync(factory);
-        var owner = await CreateActorAsync(factory, entity, RoleNames.TenderCreator);
-        var peer = await CreateActorAsync(factory, entity, RoleNames.TenderCreator);
+        var owner = await CreateActorAsync(factory, entity, RoleNames.ProcurementOfficer);
+        var peer = await CreateActorAsync(factory, entity, RoleNames.ProcurementOfficer);
         var outsider = await CreateActorAsync(factory, otherEntity, RoleNames.ProcurementOfficer);
         var draftRequest = new TenderDraftRequest(DateTimeOffset.UtcNow.AddHours(2), [English, Arabic]);
         using var created = await owner.Session.SendAsync(HttpMethod.Post, Tenders(entity), draftRequest);
@@ -145,7 +146,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         Assert.True((await ReadTenderAsync(ownerDetail, HttpStatusCode.OK)).CanEdit);
         using var peerList = await peer.Session.SendAsync(HttpMethod.Get, Tenders(entity));
         Assert.Equal(HttpStatusCode.OK, peerList.StatusCode);
-        Assert.Empty((await peerList.Content.ReadFromJsonAsync<TenderPage<TenderListItem>>())!.Items);
+        Assert.Equal(draft.Id, Assert.Single((await peerList.Content.ReadFromJsonAsync<TenderPage<TenderListItem>>())!.Items).Id);
     }
 
     [Fact]
@@ -155,7 +156,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var entity = await CreateEntityAsync(factory);
         var otherEntity = await CreateEntityAsync(factory);
         var publisher = await CreateActorAsync(factory, entity, RoleNames.ProcurementOfficer);
-        var unassigned = await CreateActorAsync(factory, entity, RoleNames.TenderCreator);
+        var unassigned = await CreateActorAsync(factory, entity, RoleNames.EntityAdministrator);
         var now = DateTimeOffset.UtcNow;
         var olderPublished = BuildTender(entity, now.AddMinutes(-2), published: true);
         await using (var db = CreateDb(fixture.BootstrapConnectionString))
@@ -222,7 +223,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             });
             db.SupplierMembershipRoles.Add(new SupplierMembershipRole
             {
-                Id = Guid.NewGuid(), SupplierMembershipId = membershipId, RoleDefinitionId = RbacCatalog.GetRole(RoleNames.SupplierUser).Id,
+                Id = Guid.NewGuid(), SupplierMembershipId = membershipId, RoleDefinitionId = RbacCatalog.GetRole(RoleNames.SupplierRepresentative).Id,
             });
             db.EntitySupplierRegistrations.AddRange(
                 new EntitySupplierRegistration { GovernmentEntityId = eligibleEntity, SupplierId = supplierId, IsActive = true, ValidUntilUtc = now.AddDays(1) },
@@ -559,12 +560,12 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             Assert.Equal(HttpStatusCode.OK, staged.StatusCode);
         }
 
-        var (reviewer, reviewerId) = await CreateActorAsync(factory, entityId, RoleNames.TenderCreator, language);
+        var (reviewer, reviewerId) = await CreateActorAsync(factory, entityId, RoleNames.AwardOfficer, language);
         var (openingOfficer, officerId) = await CreateActorAsync(factory, entityId, RoleNames.BidOpeningOfficer, language);
-        var (scoringOfficer, scoringOfficerId) = await CreateActorAsync(factory, entityId, RoleNames.ScoringOfficer, language);
+        var (scoringOfficer, scoringOfficerId) = await CreateActorAsync(factory, entityId, RoleNames.AwardOfficer, language);
         var scoringPath = $"{tenders}/{tender.Id}/official-scoring";
         var awardPath = $"{tenders}/{tender.Id}/award";
-        var (approver, approverId) = await CreateActorAsync(factory, entityId, RoleNames.AwardApprover, language);
+        var (approver, approverId) = (scoringOfficer, scoringOfficerId);
         var alphaInbox = $"/api/supplier/organizations/{alpha.Id}/award-notifications";
         var betaInbox = $"/api/supplier/organizations/{beta.Id}/award-notifications";
         using var earlyAward = await approver.SendAsync(HttpMethod.Post, awardPath, new AwardRequest(Guid.NewGuid(), "Before scoring"));
@@ -583,11 +584,11 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             outsiderEmail = (await db.Users.SingleAsync(user => user.Id == outsideId)).Email!;
         }
 
-        using var outsideAssignment = await publisher.SendAsync(HttpMethod.Post, committeePath, new { email = outsiderEmail });
+        using var outsideAssignment = await publisher.SendAsync(HttpMethod.Post, committeePath, new { email = outsiderEmail, canReviewTechnical = true });
         Assert.Equal(HttpStatusCode.NotFound, outsideAssignment.StatusCode);
-        using var officerCannotAssign = await openingOfficer.SendAsync(HttpMethod.Post, committeePath, new { email = reviewerEmail });
+        using var officerCannotAssign = await openingOfficer.SendAsync(HttpMethod.Post, committeePath, new { email = reviewerEmail, canReviewTechnical = true, canReviewFinancial = true });
         Assert.Equal(HttpStatusCode.Forbidden, officerCannotAssign.StatusCode);
-        using var assignment = await publisher.SendAsync(HttpMethod.Post, committeePath, new { email = reviewerEmail });
+        using var assignment = await publisher.SendAsync(HttpMethod.Post, committeePath, new { email = reviewerEmail, canReviewTechnical = true, canReviewFinancial = true });
         Assert.Equal(HttpStatusCode.OK, assignment.StatusCode);
         var committeeMember = await assignment.Content.ReadFromJsonAsync<TenderCommitteeMemberResponse>();
         Assert.NotNull(committeeMember);
@@ -728,6 +729,20 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var financialStatus = await financialRelease.Content.ReadFromJsonAsync<EvaluationWorkspaceResponse>();
         Assert.NotNull(financialStatus?.FinancialOpenedAtUtc);
         Assert.Equal("USD", financialStatus.Currency);
+        using var technicalOnly = await publisher.SendAsync(HttpMethod.Post, committeePath,
+            new { email = reviewerEmail, canReviewTechnical = true });
+        Assert.Equal(HttpStatusCode.OK, technicalOnly.StatusCode);
+        using var financialDenied = await reviewer.SendAsync(HttpMethod.Get, $"{financialPath}/bids/{alphaReceipt.Id}/document");
+        Assert.Equal(HttpStatusCode.Forbidden, financialDenied.StatusCode);
+        using var financialOnly = await publisher.SendAsync(HttpMethod.Post, committeePath,
+            new { email = reviewerEmail, canReviewFinancial = true });
+        Assert.Equal(HttpStatusCode.OK, financialOnly.StatusCode);
+        using var technicalDenied = await reviewer.SendAsync(HttpMethod.Get, alphaDocument);
+        Assert.Equal(HttpStatusCode.Forbidden, technicalDenied.StatusCode);
+        using var restoreRoles = await publisher.SendAsync(HttpMethod.Post, committeePath,
+            new { email = reviewerEmail, canReviewTechnical = true, canReviewFinancial = true });
+        Assert.Equal(HttpStatusCode.OK, restoreRoles.StatusCode);
+
         using var changePassedAfterRelease = await reviewer.SendAsync(HttpMethod.Put, betaTechnicalReview,
             new { passed = true, qualityScore = 90 });
         Assert.Equal(HttpStatusCode.Conflict, changePassedAfterRelease.StatusCode);
@@ -801,6 +816,15 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
         var decision = new AwardRequest(score.Id, "Highest-ranked eligible bid");
         using var unauthorized = await publisher.SendAsync(HttpMethod.Post, awardPath, decision);
         Assert.Equal(HttpStatusCode.Forbidden, unauthorized.StatusCode);
+        using var removeReviewerBeforeAward = await publisher.SendAsync(HttpMethod.Delete, $"{committeePath}/{committeeMember.MembershipId}");
+        Assert.Equal(HttpStatusCode.NoContent, removeReviewerBeforeAward.StatusCode);
+        using var reviewerAward = await reviewer.SendAsync(HttpMethod.Post, awardPath, decision);
+        Assert.Equal(HttpStatusCode.Forbidden, reviewerAward.StatusCode);
+        using var reviewerAwardWorkspace = await reviewer.SendAsync(HttpMethod.Get, awardPath);
+        Assert.True((await reviewerAwardWorkspace.Content.ReadFromJsonAsync<AwardWorkspace>())!.ReviewerConflict);
+        using var reassignReviewer = await publisher.SendAsync(HttpMethod.Post, committeePath,
+            new { email = reviewerEmail, canReviewTechnical = true, canReviewFinancial = true });
+        Assert.Equal(HttpStatusCode.OK, reassignReviewer.StatusCode);
         using var supplierCannotAward = await alpha.Session.SendAsync(HttpMethod.Get, awardPath);
         Assert.Equal(HttpStatusCode.Forbidden, supplierCannotAward.StatusCode);
         using var stale = await approver.SendAsync(HttpMethod.Post, awardPath, decision with { ScoringRunId = Guid.NewGuid() });
@@ -919,7 +943,7 @@ public sealed class TenderApiTests(PostgreSqlRoleTestsFixture fixture)
             db.SupplierMembershipRoles.Add(new SupplierMembershipRole
             {
                 Id = Guid.NewGuid(), SupplierMembershipId = memberId,
-                RoleDefinitionId = RbacCatalog.GetRole(RoleNames.SupplierUser).Id,
+                RoleDefinitionId = RbacCatalog.GetRole(RoleNames.SupplierRepresentative).Id,
             });
             db.EntitySupplierRegistrations.Add(new EntitySupplierRegistration
             {

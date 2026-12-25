@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { apiFetch } from '../../api/httpClient'
+import { ApiError, apiFetch } from '../../api/httpClient'
 import { useApiRequest } from '../../api/useApiRequest'
 import { LoadingPanel } from '../../components/LoadingPanel'
 import { ScoreRanking, type OfficialRun } from './ScoreRanking'
@@ -8,7 +8,7 @@ import { TenderDate } from './TenderElements'
 
 type Candidate = { bidId: string; supplierNameEn: string; supplierNameAr: string | null }
 type Decision = { scoringRunId: string; winner: Candidate; reason: string; awardedAtUtc: string }
-type Workspace = { run: OfficialRun | null; candidate: Candidate | null; decision: Decision | null }
+type Workspace = { run: OfficialRun | null; candidate: Candidate | null; decision: Decision | null; reviewerConflict?: boolean }
 
 export function TenderAwardPanel({ entityId, tenderId }: { entityId: string; tenderId: string }) {
   const { t, i18n } = useTranslation()
@@ -46,8 +46,13 @@ export function TenderAwardPanel({ entityId, tenderId }: { entityId: string; ten
       dialog.current?.close()
       focusDecision.current = true
       updateData(data => ({ ...data, decision }))
-    } catch {
-      setFailed(true)
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 403) {
+        dialog.current?.close()
+        retry()
+      } else {
+        setFailed(true)
+      }
     } finally {
       submitting.current = false
       setBusy(false)
@@ -74,8 +79,9 @@ export function TenderAwardPanel({ entityId, tenderId }: { entityId: string; ten
     {data?.run && !data.decision && !data.candidate && <p>{t('awards.tied')}</p>}
     {data?.candidate && !data.decision && <>
       <p>{t('awards.firstRanked')} <bdi>{displayName(data.candidate)}</bdi></p>
-      <div><button type="button" className="btn btn--primary"
-        onClick={() => { setFailed(false); dialog.current?.showModal() }}>{t('awards.action')}</button></div>
+      {data.reviewerConflict && <p role="status">{t('awards.reviewerConflict')}</p>}
+      {!data.reviewerConflict && <div><button type="button" className="btn btn--primary"
+        onClick={() => { setFailed(false); dialog.current?.showModal() }}>{t('awards.action')}</button></div>}
       <dialog ref={dialog} className="draft-leave-dialog" aria-labelledby={`${id}-confirm`}
         onCancel={event => { if (submitting.current) event.preventDefault() }}>
         <h3 id={`${id}-confirm`}>{t('awards.confirm')}</h3>

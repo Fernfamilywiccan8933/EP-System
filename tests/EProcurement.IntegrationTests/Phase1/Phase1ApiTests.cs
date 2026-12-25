@@ -75,7 +75,7 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var email = NewEmail();
         var userId = await CreateUserAsync(email);
         var entity = await CreateEntityAsync(GovernmentEntityStatus.Active);
-        await CreateMembershipAsync(userId, entity, RoleNames.TenderCreator);
+        await CreateMembershipAsync(userId, entity, RoleNames.ProcurementOfficer);
 
         var client = await CreateSessionAsync();
         Assert.Equal(HttpStatusCode.OK, (await client.LoginAsync(email)).StatusCode);
@@ -103,7 +103,7 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var email = NewEmail();
         var userId = await CreateUserAsync(email);
         var entity = await CreateEntityAsync(GovernmentEntityStatus.Active);
-        var membershipId = await CreateMembershipReturningIdAsync(userId, entity, RoleNames.TenderCreator);
+        var membershipId = await CreateMembershipReturningIdAsync(userId, entity, RoleNames.ProcurementOfficer);
 
         var client = await CreateSessionAsync();
         await client.LoginAsync(email);
@@ -129,7 +129,7 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var email = NewEmail();
         var userId = await CreateUserAsync(email);
         var entity = await CreateEntityAsync(GovernmentEntityStatus.Active);
-        await CreateMembershipAsync(userId, entity, RoleNames.TenderCreator);
+        await CreateMembershipAsync(userId, entity, RoleNames.ProcurementOfficer);
 
         var client = await CreateSessionAsync();
         await client.LoginAsync(email);
@@ -188,7 +188,7 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
             INSERT INTO "SupplierMemberships" ("Id", "UserId", "SupplierId", "Status", "CreatedAtUtc")
             VALUES (@membershipId, @userId, @id, 'Active', now());
             INSERT INTO "SupplierMembershipRoles" ("Id", "SupplierMembershipId", "RoleDefinitionId")
-            SELECT @roleId, @membershipId, "Id" FROM "RoleDefinitions" WHERE "Name" = 'SupplierUser';
+            SELECT @roleId, @membershipId, "Id" FROM "RoleDefinitions" WHERE "Name" = 'SupplierRepresentative';
             """,
             ("id", supplierId),
             ("code", "S" + supplierId.ToString("N")[..10]),
@@ -230,7 +230,7 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var active = await CreateEntityAsync(GovernmentEntityStatus.Active);
         var suspended = await CreateEntityAsync(GovernmentEntityStatus.Suspended);
         await CreateMembershipAsync(userA, active, RoleNames.EntityAdministrator);
-        await CreateMembershipAsync(userB, active, RoleNames.TenderCreator);
+        await CreateMembershipAsync(userB, active, RoleNames.ProcurementOfficer);
 
         var clientA = await CreateSessionAsync();
         Assert.Equal(HttpStatusCode.OK, (await clientA.LoginAsync(emailA)).StatusCode);
@@ -279,12 +279,12 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var created = await admin.SendAsync(
             HttpMethod.Post,
             $"/api/entities/{entityA}/memberships",
-            new { email = memberEmail, roles = new[] { RoleNames.TenderCreator } });
+            new { email = memberEmail, roles = new[] { RoleNames.ProcurementOfficer } });
         var createdBody = await created.Content.ReadAsStringAsync();
         Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         var membership = JsonSerializer.Deserialize<MembershipBody>(createdBody, JsonOptions);
         Assert.NotNull(membership);
-        Assert.Contains(RoleNames.TenderCreator, membership.Roles);
+        Assert.Contains(RoleNames.ProcurementOfficer, membership.Roles);
 
         var member = await CreateSessionAsync();
         Assert.Equal(HttpStatusCode.OK, (await member.LoginAsync(memberEmail)).StatusCode);
@@ -318,18 +318,22 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         var committee = await admin.SendAsync(
             HttpMethod.Put,
             $"/api/entities/{entityA}/memberships/{membership.Id}/roles",
-            new { roles = new[] { RoleNames.CommitteeMember } });
+            new { roles = new[] { RoleNames.TechnicalReviewer } });
         Assert.Equal(HttpStatusCode.Forbidden, committee.StatusCode);
         var award = await admin.SendAsync(
             HttpMethod.Put,
             $"/api/entities/{entityA}/memberships/{membership.Id}/roles",
-            new { roles = new[] { RoleNames.AwardApprover } });
-        Assert.Equal(HttpStatusCode.Forbidden, award.StatusCode);
+            new { roles = new[] { RoleNames.AwardOfficer, RoleNames.BidOpeningOfficer } });
+        Assert.Equal(HttpStatusCode.OK, award.StatusCode);
+        using var changed = await member.SendAsync(HttpMethod.Get, "/api/me/capabilities");
+        var changedCaps = await changed.Content.ReadFromJsonAsync<CapabilitiesBody>(JsonOptions);
+        Assert.Contains(PermissionNames.EntityAwardsDecide, changedCaps!.Permissions);
+        Assert.Contains(PermissionNames.EntityBidsOpen, changedCaps.Permissions);
 
         var duplicate = await admin.SendAsync(
             HttpMethod.Post,
             $"/api/entities/{entityA}/memberships",
-            new { email = memberEmail, roles = new[] { RoleNames.TenderCreator } });
+            new { email = memberEmail, roles = new[] { RoleNames.ProcurementOfficer } });
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
 
         var revoked = await admin.SendAsync(HttpMethod.Delete, $"/api/entities/{entityA}/memberships/{membership.Id}");
@@ -458,7 +462,7 @@ public sealed class Phase1ApiTests(PostgreSqlRoleTestsFixture fixture)
         await ExecuteSuperAsync(
             """
             INSERT INTO "SupplierMembershipRoles" ("Id", "SupplierMembershipId", "RoleDefinitionId")
-            SELECT @id, @membershipId, "Id" FROM "RoleDefinitions" WHERE "Name" = 'SupplierUser';
+            SELECT @id, @membershipId, "Id" FROM "RoleDefinitions" WHERE "Name" = 'SupplierRepresentative';
             """,
             ("id", Guid.NewGuid()),
             ("membershipId", membershipId));

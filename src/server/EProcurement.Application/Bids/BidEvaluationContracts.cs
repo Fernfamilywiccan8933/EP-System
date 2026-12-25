@@ -10,7 +10,7 @@ public sealed record TechnicalEvaluationResponse(bool Passed, decimal? QualitySc
 public sealed record FinancialEvaluationResponse(decimal Price, string Notes);
 public sealed record FinancialBidResponse(Guid Id, DateTimeOffset SubmittedAtUtc, bool HasFinancialDocument, FinancialEvaluationResponse? Evaluation, BidQuote? Quote = null);
 public sealed record EvaluationWorkspaceResponse(DateTimeOffset? TechnicalOpenedAtUtc, DateTimeOffset? FinancialOpenedAtUtc, string? Currency,
-    bool CanReview, bool CanOpen, bool CanManageCommittee, string? TenderCurrency = null, bool FinancialReviewsLocked = false);
+    bool CanReviewTechnical, bool CanReviewFinancial, bool CanOpen, bool CanManageCommittee, string? TenderCurrency = null, bool FinancialReviewsLocked = false);
 
 public interface IBidEvaluationService
 {

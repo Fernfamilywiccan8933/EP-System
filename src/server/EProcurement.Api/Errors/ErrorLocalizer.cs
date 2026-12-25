@@ -33,6 +33,7 @@ public static class ErrorLocalizer
             ErrorCodes.EvaluationFileRequired => arabic ? "يجب توفر الملف قبل تسجيل هذا التقييم." : "The file must be available before recording this evaluation.",
             ErrorCodes.FinancialOpeningIncomplete => arabic ? "قيّم كل العروض النهائية قبل الفتح المالي، ويجب اجتياز عرض واحد على الأقل." : "Review every final bid and pass at least one before financial opening.",
             ErrorCodes.FinancialEnvelopeSealed => arabic ? "المغلفات المالية مختومة." : "Financial envelopes are sealed.",
+            "award_reviewer_conflict" => arabic ? "يجب أن يتخذ مسؤول ترسية آخر القرار لأنك قيّمت عروض هذه المناقصة." : "A different award officer must decide this award because you reviewed bids on this tender.",
             ErrorCodes.FinancialEvaluationInvalid => arabic ? "أدخل سعراً موجباً بمنزلتين عشريتين كحد أقصى." : "Enter a positive price with up to two decimal places.",
             ErrorCodes.OpeningBeforeDeadline => arabic ? "يجب أن تكون المناقصة منشورة وأن ينتهي موعد التقديم قبل فتح المغلف الفني." : "The tender must be published and its submission deadline must have passed before technical opening.",
             ErrorCodes.TechnicalEnvelopeSealed => arabic ? "المغلف الفني مختوم حتى فتحه رسمياً." : "The technical envelope stays sealed until it is formally opened.",

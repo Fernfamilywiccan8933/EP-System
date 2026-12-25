@@ -69,8 +69,11 @@ public sealed class AccountEnrollmentService(
 
     public async Task<AccountInvitation> IssueAsync(InviteAccountRequest request, CancellationToken cancellationToken)
     {
+        if (!string.IsNullOrEmpty(request.Role) && !RbacCatalog.Roles.Any(role => role.Name == request.Role))
+            throw new AppException(400, ErrorCodes.Validation, "Select a current role.");
+
         var invitation = new AccountInvitation(Guid.NewGuid(), RequireActor(), request.Email.Trim(),
-            request.Kind, request.OrganizationId, request.Role);
+            request.Kind, request.OrganizationId, request.Role, request.CanManageSupplierUsers);
         _ = await ResolveRoleAsync(invitation, cancellationToken);
         if (await users.FindByEmailAsync(invitation.Email) is not null) throw AccountExists();
 
@@ -91,11 +94,27 @@ public sealed class AccountEnrollmentService(
         return invitation;
     }
 
+    public async Task<AccountInvitation> IssueSupplierInvitationAsync(Guid supplierId, string email, CancellationToken cancellationToken)
+    {
+        unitOfWork.EnsureSupplierTransaction();
+        var invitation = new AccountInvitation(Guid.NewGuid(), RequireActor(), email.Trim(), "supplier", supplierId,
+            RoleNames.SupplierRepresentative, IssuedBySupplier: true);
+        _ = await ResolveRoleAsync(invitation, cancellationToken);
+        if (await users.FindByEmailAsync(invitation.Email) is not null) throw AccountExists();
+
+        StageAudit(AuditActions.Supplier.AccountInvited, nameof(AccountInvitation), invitation.Id, invitation.IssuerId,
+            JsonSerializer.Serialize(new { invitedEmail = invitation.Email, supplierId }));
+        await db.SaveChangesAsync(cancellationToken);
+        return invitation;
+    }
+
     public async Task EnrollAsync(AccountInvitation invitation, string password, CancellationToken cancellationToken)
     {
         var issuer = await users.FindByIdAsync(invitation.IssuerId.ToString("D"));
-        if (issuer is null || issuer.IsDisabled ||
-            !await permissions.HasPermissionAsync(issuer.Id, PermissionNames.PlatformUsersInvite, null, null, null, null, cancellationToken))
+        var permission = invitation.IssuedBySupplier ? PermissionNames.SupplierUsersManage : PermissionNames.PlatformUsersInvite;
+        var supplierScope = invitation.IssuedBySupplier ? (Guid?)invitation.OrganizationId : null;
+        if (issuer is null || issuer.IsDisabled
+            || !await permissions.HasPermissionAsync(issuer.Id, permission, null, supplierScope, null, null, cancellationToken))
         {
             throw new AppException(400, ErrorCodes.InvitationInvalid, "This invitation is invalid or expired.");
         }
@@ -120,7 +139,7 @@ public sealed class AccountEnrollmentService(
                 throw new AppException(400, ErrorCodes.InvitationPassword, "Use at least eight characters, with an uppercase letter, a lowercase letter, and a digit.");
             }
 
-            AssignRole(invitation, role.Id, newUser.Id);
+            AssignMembership(invitation, role?.Id, newUser.Id);
             await db.SaveChangesAsync(cancellationToken);
             await unitOfWork.CommitAsync(cancellationToken);
         }
@@ -137,7 +156,36 @@ public sealed class AccountEnrollmentService(
         }
     }
 
-    private void AssignRole(AccountInvitation invitation, Guid roleId, Guid userId)
+    public async Task SetSupplierUserManagementAsync(Guid supplierId, SetSupplierUserManagementRequest request,
+        CancellationToken cancellationToken)
+    {
+        var actor = RequireActor();
+        await unitOfWork.BeginPlatformTransactionAsync(cancellationToken);
+        try
+        {
+            var user = await users.FindByEmailAsync(request.Email.Trim());
+            if (user is null || user.IsDisabled)
+                throw new AppException(404, ErrorCodes.NotFound, "No active supplier member has that email.");
+
+            var changed = await db.SupplierMemberships
+                .Where(member => member.SupplierId == supplierId && member.UserId == user.Id && member.Status == MembershipStatus.Active)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(member => member.CanManageUsers, request.Enabled), cancellationToken);
+            if (changed == 0)
+                throw new AppException(404, ErrorCodes.NotFound, "No active supplier member has that email.");
+
+            StageAudit(AuditActions.Platform.SupplierUserManagementChanged, nameof(Supplier), supplierId, actor,
+                JsonSerializer.Serialize(new { userId = user.Id, request.Enabled }));
+            await db.SaveChangesAsync(cancellationToken);
+            await unitOfWork.CommitAsync(cancellationToken);
+        }
+        catch
+        {
+            await unitOfWork.RollbackAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private void AssignMembership(AccountInvitation invitation, Guid? roleId, Guid userId)
     {
         var membershipId = Guid.NewGuid();
         if (invitation.Kind == "entity")
@@ -147,11 +195,12 @@ public sealed class AccountEnrollmentService(
                 Id = membershipId, GovernmentEntityId = invitation.OrganizationId, UserId = userId,
                 Status = MembershipStatus.Active, CreatedAtUtc = clock.GetUtcNow(),
             });
-            db.EntityMembershipRoles.Add(new EntityMembershipRole
-            {
-                Id = Guid.NewGuid(), EntityMembershipId = membershipId,
-                GovernmentEntityId = invitation.OrganizationId, RoleDefinitionId = roleId,
-            });
+            if (roleId is { } entityRoleId)
+                db.EntityMembershipRoles.Add(new EntityMembershipRole
+                {
+                    Id = Guid.NewGuid(), EntityMembershipId = membershipId,
+                    GovernmentEntityId = invitation.OrganizationId, RoleDefinitionId = entityRoleId,
+                });
             return;
         }
 
@@ -159,14 +208,15 @@ public sealed class AccountEnrollmentService(
         {
             Id = membershipId, SupplierId = invitation.OrganizationId, UserId = userId,
             Status = MembershipStatus.Active, CreatedAtUtc = clock.GetUtcNow(),
+            CanManageUsers = invitation.CanManageSupplierUsers || invitation.Role == "SupplierOrgAdmin",
         });
         db.SupplierMembershipRoles.Add(new SupplierMembershipRole
         {
-            Id = Guid.NewGuid(), SupplierMembershipId = membershipId, RoleDefinitionId = roleId,
+            Id = Guid.NewGuid(), SupplierMembershipId = membershipId, RoleDefinitionId = roleId!.Value,
         });
     }
 
-    private async Task<RoleDefinition> ResolveRoleAsync(AccountInvitation invitation, CancellationToken cancellationToken)
+    private async Task<RoleDefinition?> ResolveRoleAsync(AccountInvitation invitation, CancellationToken cancellationToken)
     {
         var assignmentKind = invitation.Kind switch
         {
@@ -174,9 +224,24 @@ public sealed class AccountEnrollmentService(
             "supplier" => RoleAssignmentKind.SupplierMembershipRole,
             _ => throw new AppException(400, ErrorCodes.Validation, "Select a government entity or supplier."),
         };
-        var role = await db.RoleDefinitions.SingleOrDefaultAsync(item => item.Name == invitation.Role, cancellationToken);
-        if (role is null || !RoleAssignmentRules.Allows(role.AllowedAssignmentKinds, assignmentKind))
-            throw new AppException(400, ErrorCodes.Validation, "Select a role for the chosen organization type.");
+        if (invitation.CanManageSupplierUsers && invitation.Kind != "supplier")
+            throw new AppException(400, ErrorCodes.Validation, "User management applies only to supplier memberships.");
+
+        // Outstanding signed invitations retain their equivalent role during the deployment.
+        var roleName = invitation.Role switch
+        {
+            "SupplierOrgAdmin" or "SupplierUser" => RoleNames.SupplierRepresentative,
+            "TenderCreator" => RoleNames.ProcurementOfficer,
+            "ScoringOfficer" or "AwardApprover" => RoleNames.AwardOfficer,
+            _ => invitation.Role,
+        };
+        RoleDefinition? role = null;
+        if (invitation.Kind == "supplier" || !string.IsNullOrEmpty(roleName))
+        {
+            role = await db.RoleDefinitions.SingleOrDefaultAsync(item => item.Name == roleName, cancellationToken);
+            if (role is null || !RoleAssignmentRules.Allows(role.AllowedAssignmentKinds, assignmentKind))
+                throw new AppException(400, ErrorCodes.Validation, "Select a role for the chosen organization type.");
+        }
 
         var exists = invitation.Kind == "entity"
             ? await db.GovernmentEntities.AnyAsync(entity => entity.Id == invitation.OrganizationId

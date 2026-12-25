@@ -118,7 +118,7 @@ When both are set, `DevelopmentUserSeeder` creates the user and assigns `Platfor
 
 ## Seed supplier eligibility for the demo
 
-Apply the current migrations first. Use an existing supplier organization with a provisioned member who has the `SupplierUser` or `SupplierOrgAdmin` role. Connect to the local demo database as the Docker bootstrap user, and replace the two codes below with the government entity and supplier codes from that database.
+Apply the current migrations first. Use an existing supplier organization with a provisioned `SupplierRepresentative`. Connect to the local demo database as the Docker bootstrap user, and replace the two codes below with the government entity and supplier codes from that database.
 
 ```sql
 INSERT INTO "EntitySupplierRegistrations" ("GovernmentEntityId", "SupplierId", "IsActive", "ValidUntilUtc")

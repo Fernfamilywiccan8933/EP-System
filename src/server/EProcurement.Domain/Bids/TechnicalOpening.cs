@@ -13,4 +13,6 @@ public sealed class TenderCommitteeMember
     public Guid GovernmentEntityId { get; init; }
     public Guid TenderId { get; init; }
     public Guid EntityMembershipId { get; init; }
+    public bool CanReviewTechnical { get; set; }
+    public bool CanReviewFinancial { get; set; }
 }

@@ -58,7 +58,7 @@ it('requests advisory notes for a released envelope and supports a localized ret
       publishedAtUtc: deadline, canEdit: false, translations: [],
     })
     if (path === `${record}/opening`) return Response.json({
-      technicalOpenedAtUtc: deadline, financialOpenedAtUtc: null, canReview: true,
+      technicalOpenedAtUtc: deadline, financialOpenedAtUtc: null, canReviewTechnical: true, canReviewFinancial: false,
     })
     if (path === `${record}/opening/technical/bids`) return Response.json({
       items: [{ id: 'bid', submittedAtUtc: deadline, hasTechnicalDocument: true, evaluation: null }], hasNextPage: false,

@@ -9,7 +9,7 @@ E-Procurement System is a bilingual platform for government tenders. Multiple go
 - **Bilingual bid submission and sealed envelopes.** Eligible suppliers can open a published tender, save technical and financial PDFs, submit a final bid, and retrieve their files and receipt in English or Arabic.
 - **Bilingual opening and evaluation.** Committee managers assign reviewers on the published tender. Opening officers release technical envelopes after closing and financial envelopes after technical review. Assigned reviewers enter compliance, quality, and quoted prices.
 
-- **Day 9 itemized pricing and official scoring.** Tender publishers set the quantities, currency, and evaluation weights. Suppliers submit sealed unit prices and scoring officers record an audited ranking after financial review.
+- **Day 9 itemized pricing and official scoring.** Tender publishers set the quantities, currency, and evaluation weights. Suppliers submit sealed unit prices and award officers record an audited ranking after financial review.
 - **Day 10 awards.** Award approvers confirm a unique top-ranked bid. The winning supplier receives an in-app notification.
 - **Day 11 bid advisory.** Reviewers can generate English or Arabic notes from a released bid PDF using the local FastAPI demo provider or Ollama. See the [local advisory setup](src/services/ai-advisory/README.md).
 
@@ -141,7 +141,9 @@ Administration endpoints cover platform entities, platform audit logs, entity me
 
 An account can have one active organization membership across government entities and suppliers. Platform-only accounts sign in to platform scope. A supplier organization can still be eligible with multiple issuing entities.
 
-Use **Entity Administrator** to bootstrap a government membership manager, **Procurement Officer** for a user who creates and publishes tenders, **Supplier Organization Admin** to bootstrap supplier membership management, and **Supplier User** for tender browsing and bidding. A supplier also needs an active registration with an issuing entity before it can see or bid on its tenders. Existing accounts can be added under **Entity users** or **Supplier users** by an administrator of that organization.
+Use **Entity Administrator** to bootstrap a government membership manager and **Procurement Officer** for the users who create and publish tenders. For tender reviewers, invite a government member without an organization-wide role and assign their technical or financial role on the tender. An entity account can have multiple roles.
+
+Supplier accounts use **Supplier Representative**. A platform administrator can grant **Manage supplier users** while issuing an invitation or update the permission for an existing member on **User invitations**. Delegated representatives can invite coworkers, add existing accounts, and revoke ordinary memberships under **Supplier users**. Supplier organizations need an active registration with each issuing entity whose tenders they browse or bid on.
 
 The API uses ASP.NET Core Data Protection for invitation links. Keep its key ring persistent and private when deploying or running multiple instances. Share links using the same frontend address the recipient can reach.
 
@@ -185,14 +187,14 @@ These routes start at `/api/entities/{governmentEntityId}/tenders/{tenderId}` an
 | Method and route | Behavior |
 | --- | --- |
 | `GET /committee` | The committee manager lists active assigned members. |
-| `POST /committee` | The committee manager assigns an active member of the issuing entity by email. Send `{ "email": "reviewer@example.test" }`. |
+| `POST /committee` | A procurement officer sets the tender-specific roles of an active member. Send `{ "email": "reviewer@example.test", "canReviewTechnical": true, "canReviewFinancial": false }`. At least one reviewer role is required. |
 | `DELETE /committee/{membershipId}` | The committee manager removes the assignment. |
 | `GET /opening/technical` | An opening officer, committee manager, or assigned member reads the technical release timestamp. Null means sealed. |
 | `POST /opening/technical` | An officer with opening permission releases the technical envelopes for a published tender at or after its deadline. Retries return the original release timestamp. |
 | `GET /opening/technical/bids?page=1` | Assigned active committee members list final bid references and technical file availability after release. |
 | `GET /opening/technical/bids/{bidId}/document` | Assigned active committee members download a final bid's technical PDF after release. |
 
-The audit log records assignments, removals, releases, evaluations, and authorized downloads. An opening officer also needs a committee assignment to read released files.
+The audit log records assignments, removals, releases, evaluations, and authorized downloads. Opening officers need the corresponding tender reviewer role to read a released envelope. The technical and financial roles can be assigned independently.
 
 ### Evaluation and financial opening
 
@@ -206,7 +208,7 @@ Open a published tender under **Entity tenders** and look for **Opening and eval
 
 - In **Create tender** or **Edit draft**, add item names and units in English and Arabic, quantities, specifications, and a currency. A supporting PDF up to 5 MiB is optional. Publication freezes the items, PDF, currency, and scoring weights. The web form requires items before publishing new tenders.
 - Suppliers upload the existing technical and financial envelopes and quote a tax- and delivery-inclusive unit price for every item. The API rounds each quantity × unit-price line to two decimal places, then sums the lines. Prices stay encrypted until released to the assigned reviewers for bids that passed technical evaluation. Suppliers can see their own quote on the receipt.
-- Before publication, enter the technical and financial percentages. Each can range from 0 to 100 with up to two decimal places, and the two must total 100. The default is 60/40. Publication locks the weights. Technical compliance remains pass/fail, including when the technical scoring weight is zero. After the committee confirms all passing bids’ totals, an entity member with the **Scoring officer** role can run official scoring.
+- Before publication, enter the technical and financial percentages. Each can range from 0 to 100 with up to two decimal places, and the two must total 100. The default is 60/40. Publication locks the weights. Technical compliance remains pass/fail, including when the technical scoring weight is zero. After financial reviewers confirm all passing bids’ totals, an **Award officer** can run official scoring. An officer who recorded a technical or financial evaluation on the tender cannot record its award.
 - The lowest eligible bid total earns 100 price points. Other passing bids receive `100 × lowest eligible total ÷ bid total`. The API adds the two weighted scores and rounds the total to four decimals. Equal totals share a rank. The audit log records the scoring run and the saved ranking locks financial review.
 - Tenders that were already published without items keep their existing financial review flow and use 60/40. The scoring run does not issue an award.
 

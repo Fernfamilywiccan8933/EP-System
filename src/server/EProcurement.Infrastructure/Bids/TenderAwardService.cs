@@ -33,7 +33,8 @@ internal sealed class TenderAwardService(ApplicationDbContext db, ITenantContext
         if (leaders.Length != 1) return new(run, null, null);
 
         var winner = await WinnerAsync(entityId, tenderId, leaders[0].BidId, cancellationToken);
-        return new(run, new(leaders[0].BidId, winner.LegalName, winner.LegalNameAr), null);
+        return new(run, new(leaders[0].BidId, winner.LegalName, winner.LegalNameAr), null,
+            await HasReviewerConflictAsync(entityId, tenderId, cancellationToken));
     }
 
     public async Task<AwardDecision> AwardAsync(Guid entityId, Guid tenderId, AwardRequest decision, CancellationToken cancellationToken)
@@ -54,6 +55,9 @@ internal sealed class TenderAwardService(ApplicationDbContext db, ITenantContext
             if (existing.ScoringRunId == decision.ScoringRunId && existing.Reason == reason) return Map(existing);
             throw new AppException(409, "award_already_recorded", "An award has already been recorded for this tender.");
         }
+
+        if (await HasReviewerConflictAsync(entityId, tenderId, cancellationToken))
+            throw new AppException(403, "award_reviewer_conflict", "A different award officer must decide this award because you reviewed bids on this tender.");
 
         var run = await ReadRunAsync(entityId, tenderId, cancellationToken);
         if (run is null || run.Id != decision.ScoringRunId)
@@ -98,6 +102,10 @@ internal sealed class TenderAwardService(ApplicationDbContext db, ITenantContext
             .ToListAsync(cancellationToken);
         return TenderPagination.ToPage(rows);
     }
+
+    private Task<bool> HasReviewerConflictAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken) =>
+        db.Database.SqlQuery<bool>($"""SELECT public.award_reviewer_conflict({entityId}, {tenderId}) AS "Value" """)
+            .SingleAsync(cancellationToken);
 
     private Task<TenderAward?> FindAsync(Guid entityId, Guid tenderId, CancellationToken cancellationToken) =>
         db.TenderAwards.AsNoTracking().SingleOrDefaultAsync(award => award.GovernmentEntityId == entityId && award.TenderId == tenderId,

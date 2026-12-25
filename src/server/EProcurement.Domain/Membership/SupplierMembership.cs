@@ -13,5 +13,7 @@ public sealed class SupplierMembership
 
     public MembershipStatus Status { get; set; }
 
+    public bool CanManageUsers { get; set; }
+
     public DateTimeOffset CreatedAtUtc { get; set; }
 }

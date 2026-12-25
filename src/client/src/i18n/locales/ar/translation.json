@@ -16,7 +16,8 @@
     "notifications": "إشعارات الترسية",
     "notificationFailed": "تعذّر تحميل إشعارات الترسية.",
     "won": "فازت مؤسستك بهذه المناقصة",
-    "noNotifications": "لا توجد إشعارات ترسية حتى الآن."
+    "noNotifications": "لا توجد إشعارات ترسية حتى الآن.",
+    "reviewerConflict": "يجب أن يتخذ مسؤول ترسية آخر القرار لأنك قيّمت عروض هذه المناقصة."
   },
   "pricing": {
     "requirements": "بنود المناقصة ومتطلباتها",
@@ -81,11 +82,11 @@
   },
   "evaluation": {
     "heading": "فتح العروض وتقييمها",
-    "committee": "لجنة المناقصة",
+    "committee": "مقيّمو المناقصة",
     "memberEmail": "البريد الإلكتروني لعضو نشط في الجهة",
-    "assign": "تعيين مراجع",
+    "assign": "حفظ أدوار التقييم",
     "remove": "إزالة المراجع",
-    "confirmRemove": "هل تريد إزالة {{email}} من لجنة هذه المناقصة؟",
+    "confirmRemove": "هل تريد إزالة صلاحية التقييم للمستخدم {{email}} في هذه المناقصة؟",
     "noMembers": "لم يُعيَّن أي مراجع.",
     "technical": "المغلفات الفنية",
     "financial": "المغلفات المالية",
@@ -100,7 +101,7 @@
     "confirmFinancial": "ستُفتح المغلفات المالية للعروض المجتازة بعملة {{currency}}. ستُقفل التقييمات الفنية.",
     "confirmRelease": "تأكيد الفتح",
     "technicalReviews": "التقييمات الفنية",
-    "technicalHint": "سجّل الامتثال الفني ودرجة الجودة لكل عرض مجتاز. درجة الجودة من مدخلات اللجنة.",
+    "technicalHint": "سجّل نتيجة المطابقة ودرجة الجودة الفنية لكل عرض مجتاز.",
     "technicalLocked": "أُقفلت التقييمات الفنية بعد الفتح المالي.",
     "financialReviews": "التقييمات المالية",
     "financialReviewHint": "سجّل كل سعر بالعملة {{currency}}. تظهر هنا العروض المجتازة فنياً فقط.",
@@ -115,7 +116,9 @@
     "notes": "ملاحظات المراجع",
     "save": "حفظ التقييم",
     "saved": "تم الحفظ.",
-    "failed": "تعذّر تنفيذ الطلب. حاول مرة أخرى."
+    "failed": "تعذّر تنفيذ الطلب. حاول مرة أخرى.",
+    "reviewerRoles": "أدوار التقييم لهذه المناقصة",
+    "editReviewer": "تعديل الأدوار"
   },
   "enrollment": {
     "title": "دعوات المستخدمين",
@@ -145,7 +148,15 @@
     "confirmPassword": "تأكيد كلمة المرور",
     "mismatch": "كلمتا المرور غير متطابقتين.",
     "accountCreated": "حسابك جاهز. سجّل الدخول بالبريد الإلكتروني الذي تلقّيت الدعوة عليه.",
-    "needsInvite": "افتح رابط الدعوة الخاص الذي أرسله المسؤول لإنشاء حسابك."
+    "needsInvite": "افتح رابط الدعوة الخاص الذي أرسله المسؤول لإنشاء حسابك.",
+    "noEntityRole": "بدون دور على مستوى الجهة (لمقيّمي المناقصات)",
+    "manageSupplierUsers": "إدارة مستخدمي المورّد",
+    "supplierDelegation": "صلاحيات إدارة مستخدمي المورّد",
+    "supplierDelegationSaved": "تم تحديث صلاحية إدارة مستخدمي المورّد.",
+    "supplierDelegationFailed": "لم يتم العثور على ممثل نشط بهذا البريد الإلكتروني لدى المورّد المحدد.",
+    "grantPermission": "منح الصلاحية",
+    "revokePermission": "سحب الصلاحية",
+    "savePermission": "حفظ الصلاحية"
   },
   "bids": {
     "heading": "عرضك",
@@ -205,7 +216,7 @@
           "reactivated": "إعادة تفعيل جهة حكومية"
         },
         "account": { "invited": "دعوة مستخدم" },
-        "supplier": { "created": "تسجيل مورّد" },
+        "supplier": { "created": "تسجيل مورّد", "user_management_changed": "تم تحديث صلاحية إدارة مستخدمي المورّد" },
         "cross_entity_grant": {
           "created": "منح صلاحية بين الجهات",
           "revoked": "إلغاء صلاحية بين الجهات"
@@ -503,19 +514,22 @@
       "tableStatus": "الحالة",
       "requiresContext": "حدد سياق منظمة موردين قبل إدارة المستخدمين.",
       "loadFailed": "تعذر تحميل العضويات.",
-      "createFailed": "تعذر إضافة العضوية."
+      "createFailed": "تعذر إضافة العضوية.",
+      "confirmRevoke": "هل تريد إلغاء عضوية {{email}} في منظمة المورّد؟",
+      "revoke": "إلغاء العضوية",
+      "revoked": "تم إلغاء عضوية المورّد.",
+      "revokeFailed": "تعذّر إلغاء العضوية.",
+      "tableActions": "الإجراءات"
     }
   },
   "roles": {
-    "EntityAdministrator": "مسؤول الجهة",
+    "PlatformAdministrator": "مدير المنصة",
+    "EntityAdministrator": "مدير الجهة",
     "ProcurementOfficer": "مسؤول المشتريات",
-    "TenderCreator": "منشئ المناقصات",
-    "BidOpeningOfficer": "مسؤول فتح العروض",
-    "ScoringOfficer": "مسؤول احتساب النتائج",
-    "FinancialReviewer": "مراجع مالي",
-    "AwardApprover": "معتمد الترسية",
-    "AuthorizedAuditor": "مدقق مخوّل",
-    "SupplierOrgAdmin": "مسؤول منظمة المورد",
-    "SupplierUser": "مستخدم المورد"
+    "BidOpeningOfficer": "مسؤول فتح المظاريف",
+    "TechnicalReviewer": "المقيّم الفني",
+    "FinancialReviewer": "المقيّم المالي",
+    "AwardOfficer": "مسؤول الترسية",
+    "SupplierRepresentative": "ممثل المورّد"
   }
 }

@@ -8,22 +8,6 @@ public sealed record RoleSeed(Guid Id, string Name, RoleAssignmentKind AllowedAs
 
 public static class RbacCatalog
 {
-    private static readonly string[] CommitteePermissions =
-    [
-        PermissionNames.CommitteeBidsViewOpened,
-        PermissionNames.CommitteeBidsViewTechnical,
-        PermissionNames.CommitteeBidsViewFinancial,
-        PermissionNames.CommitteeEvaluationRecord,
-    ];
-
-    private static readonly string[] SupplierUserPermissions =
-    [
-        PermissionNames.SupplierTendersViewPublished,
-        PermissionNames.SupplierBidsSubmit,
-        PermissionNames.SupplierBidsViewOwn,
-        PermissionNames.SupplierBidsWithdraw,
-    ];
-
     public static IReadOnlyList<PermissionSeed> Permissions { get; } = BuildPermissions();
 
     public static IReadOnlyList<RoleSeed> Roles { get; } =
@@ -42,59 +26,43 @@ public static class RbacCatalog
             PermissionNames.EntityUsersManage,
             PermissionNames.EntitySettingsManage,
             PermissionNames.EntitySupplierEligibilityManage,
-            PermissionNames.EntityTendersCreate,
-            PermissionNames.EntityTendersPublish,
-            PermissionNames.EntityTendersManageCommittee,
             PermissionNames.EntityAuditRead,
         ]),
-        Role(RoleNames.ProcurementOfficer, RoleAssignmentKind.EntityMembershipRole,
-        [
-            PermissionNames.EntitySupplierEligibilityManage,
-            PermissionNames.EntityTendersCreate,
-            PermissionNames.EntityTendersPublish,
-            PermissionNames.EntityTendersManageCommittee,
-            PermissionNames.EntityBidsOpen,
-            PermissionNames.EntityAuditRead,
-        ]),
-        Role(RoleNames.TenderCreator,
+        Role(RoleNames.ProcurementOfficer,
             RoleAssignmentKind.EntityMembershipRole | RoleAssignmentKind.TenderRoleAssignment,
         [
             PermissionNames.EntityTendersCreate,
+            PermissionNames.EntityTendersPublish,
+            PermissionNames.EntityTendersManageCommittee,
             PermissionNames.TenderUpdate,
             PermissionNames.TenderViewInternal,
             PermissionNames.TenderDocumentsManage,
         ]),
-        Role(RoleNames.BidOpeningOfficer,
-            RoleAssignmentKind.EntityMembershipRole | RoleAssignmentKind.TenderRoleAssignment,
+        Role(RoleNames.BidOpeningOfficer, RoleAssignmentKind.EntityMembershipRole, [PermissionNames.EntityBidsOpen]),
+        Role(RoleNames.TechnicalReviewer, RoleAssignmentKind.CommitteeMembership,
         [
-            PermissionNames.EntityBidsOpen,
+            PermissionNames.CommitteeBidsViewOpened,
+            PermissionNames.CommitteeBidsViewTechnical,
+            PermissionNames.CommitteeEvaluationRecord,
         ]),
-        Role(RoleNames.FinancialReviewer,
-            RoleAssignmentKind.EntityMembershipRole | RoleAssignmentKind.TenderRoleAssignment,
+        Role(RoleNames.FinancialReviewer, RoleAssignmentKind.CommitteeMembership,
         [
-            PermissionNames.EntityEvaluationSubmit,
+            PermissionNames.CommitteeBidsViewOpened,
+            PermissionNames.CommitteeBidsViewFinancial,
+            PermissionNames.CommitteeEvaluationRecord,
         ]),
-        Role(RoleNames.ScoringOfficer, RoleAssignmentKind.EntityMembershipRole,
+        Role(RoleNames.AwardOfficer, RoleAssignmentKind.EntityMembershipRole,
         [
             PermissionNames.EntityScoringRunOfficial,
-        ]),
-        Role(RoleNames.AwardApprover,
-            RoleAssignmentKind.EntityMembershipRole | RoleAssignmentKind.TenderRoleAssignment,
-        [
             PermissionNames.EntityAwardsDecide,
         ]),
-        Role(RoleNames.CommitteeMember, RoleAssignmentKind.CommitteeMembership, CommitteePermissions),
-        Role(RoleNames.CommitteeChair, RoleAssignmentKind.CommitteeMembership, CommitteePermissions),
-        Role(RoleNames.SupplierOrgAdmin, RoleAssignmentKind.SupplierMembershipRole,
+        Role(RoleNames.SupplierRepresentative, RoleAssignmentKind.SupplierMembershipRole,
         [
-            PermissionNames.SupplierOrgManage,
-            PermissionNames.SupplierUsersManage,
-            ..SupplierUserPermissions,
+            PermissionNames.SupplierTendersViewPublished,
+            PermissionNames.SupplierBidsSubmit,
+            PermissionNames.SupplierBidsViewOwn,
+            PermissionNames.SupplierBidsWithdraw,
         ]),
-        Role(RoleNames.SupplierUser, RoleAssignmentKind.SupplierMembershipRole, SupplierUserPermissions),
-        Role(RoleNames.AuthorizedAuditor,
-            RoleAssignmentKind.PlatformUserRole | RoleAssignmentKind.EntityMembershipRole,
-            []),
     ];
 
     public static IReadOnlyList<string> PermissionNamesForRole(string roleName) =>

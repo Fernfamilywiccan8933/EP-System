@@ -22,7 +22,7 @@ public sealed class BidOpeningsController(IBidOpeningService openings) : Control
     [Authorize(Policy = PermissionNames.EntityTendersManageCommittee)]
     public async Task<ActionResult<TenderCommitteeMemberResponse>> Assign(
         Guid governmentEntityId, Guid tenderId, AssignCommitteeMemberRequest request, CancellationToken cancellationToken) =>
-        Ok(await openings.AssignAsync(governmentEntityId, tenderId, request.Email, cancellationToken));
+        Ok(await openings.AssignAsync(governmentEntityId, tenderId, request, cancellationToken));
 
     [HttpDelete("committee/{membershipId:guid}")]
     [Authorize(Policy = PermissionNames.EntityTendersManageCommittee)]

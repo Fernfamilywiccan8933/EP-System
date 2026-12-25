@@ -27,12 +27,36 @@ public sealed class AccountEnrollmentController(IAccountEnrollment enrollment, I
         CreateSupplierOrganizationRequest request, CancellationToken cancellationToken) =>
         Ok(await enrollment.CreateSupplierAsync(request, cancellationToken));
 
+    [HttpPut("api/platform/user-enrollment/suppliers/{supplierId:guid}/user-management")]
+    [Authorize(Policy = PermissionNames.PlatformUsersInvite)]
+    public async Task<IActionResult> SetSupplierUserManagement(Guid supplierId, SetSupplierUserManagementRequest request,
+        CancellationToken cancellationToken)
+    {
+        await enrollment.SetSupplierUserManagementAsync(supplierId, request, cancellationToken);
+        return NoContent();
+    }
+
     [HttpPost("api/platform/user-enrollment/invitations")]
     [Authorize(Policy = PermissionNames.PlatformUsersInvite)]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Invite(InviteAccountRequest request, CancellationToken cancellationToken)
     {
         var invitation = await enrollment.IssueAsync(request, cancellationToken);
+        return InvitationResponse(invitation);
+    }
+
+    [HttpPost("api/supplier/organizations/{supplierOrganizationId:guid}/invitations")]
+    [Authorize(Policy = PermissionNames.SupplierUsersManage)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> InviteSupplierRepresentative(Guid supplierOrganizationId,
+        InviteSupplierRepresentativeRequest request, CancellationToken cancellationToken)
+    {
+        var invitation = await enrollment.IssueSupplierInvitationAsync(supplierOrganizationId, request.Email, cancellationToken);
+        return InvitationResponse(invitation);
+    }
+
+    private IActionResult InvitationResponse(AccountInvitation invitation)
+    {
         var token = _invitations.Protect(JsonSerializer.Serialize(invitation), TimeSpan.FromHours(24));
         return Ok(new { token });
     }

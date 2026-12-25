@@ -9,7 +9,7 @@ public sealed record AwardCandidate(Guid BidId, string SupplierNameEn, string? S
 
 public sealed record AwardDecision(Guid ScoringRunId, AwardCandidate Winner, string Reason, DateTimeOffset AwardedAtUtc);
 
-public sealed record AwardWorkspace(OfficialScores? Run, AwardCandidate? Candidate, AwardDecision? Decision);
+public sealed record AwardWorkspace(OfficialScores? Run, AwardCandidate? Candidate, AwardDecision? Decision, bool ReviewerConflict = false);
 
 public sealed record AwardNotification(Guid TenderId, string TenderTitleEn, string TenderTitleAr, DateTimeOffset AwardedAtUtc);
 

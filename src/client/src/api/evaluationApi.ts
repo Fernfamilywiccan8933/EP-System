@@ -6,13 +6,14 @@ export type OpeningStatus = {
   technicalOpenedAtUtc: string | null
   financialOpenedAtUtc: string | null
   currency: string | null
-  canReview: boolean
+  canReviewTechnical: boolean
+  canReviewFinancial: boolean
   canOpen: boolean
   canManageCommittee: boolean
   tenderCurrency?: string | null
   financialReviewsLocked?: boolean
 }
-export type CommitteeMember = { membershipId: string; email: string }
+export type CommitteeMember = { membershipId: string; email: string; canReviewTechnical: boolean; canReviewFinancial: boolean }
 export type TechnicalEvaluation = { passed: boolean; qualityScore: number | null; notes: string }
 export type FinancialEvaluation = { price: number; notes: string }
 export type AdvisoryResult = { model: string; summary: string; reviewPoints: string[] }
@@ -26,7 +27,7 @@ export function evaluationApi(entityId: string, tenderId: string) {
   return {
     get: (signal: AbortSignal) => apiFetch<OpeningStatus>(opening, { signal }),
     committee: (signal: AbortSignal) => apiFetch<CommitteeMember[]>(`${tender}/committee`, { signal }),
-    assign: (email: string) => apiFetch<CommitteeMember>(`${tender}/committee`, { method: 'POST', body: JSON.stringify({ email }) }),
+    assign: (email: string, canReviewTechnical: boolean, canReviewFinancial: boolean) => apiFetch<CommitteeMember>(`${tender}/committee`, { method: 'POST', body: JSON.stringify({ email, canReviewTechnical, canReviewFinancial }) }),
     remove: (id: string) => apiFetch<void>(`${tender}/committee/${id}`, { method: 'DELETE' }),
     openTechnical: () => apiFetch(`${opening}/technical`, { method: 'POST' }),
     openFinancial: (currency: string) => apiFetch(`${opening}/financial`, { method: 'POST', body: JSON.stringify({ currency }) }),

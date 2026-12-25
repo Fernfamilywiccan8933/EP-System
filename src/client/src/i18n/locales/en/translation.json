@@ -16,7 +16,8 @@
     "notifications": "Award notifications",
     "notificationFailed": "Could not load your award notifications.",
     "won": "Your organization won this tender",
-    "noNotifications": "No award notifications yet."
+    "noNotifications": "No award notifications yet.",
+    "reviewerConflict": "A different award officer must decide this award because you reviewed bids on this tender."
   },
   "pricing": {
     "requirements": "Tender items and requirements",
@@ -81,11 +82,11 @@
   },
   "evaluation": {
     "heading": "Opening and evaluation",
-    "committee": "Tender committee",
+    "committee": "Tender reviewers",
     "memberEmail": "Active entity member email",
-    "assign": "Assign reviewer",
+    "assign": "Save reviewer roles",
     "remove": "Remove reviewer",
-    "confirmRemove": "Remove {{email}} from this tender committee?",
+    "confirmRemove": "Remove reviewer access for {{email}} on this tender?",
     "noMembers": "No reviewers assigned.",
     "technical": "Technical envelopes",
     "financial": "Financial envelopes",
@@ -100,7 +101,7 @@
     "confirmFinancial": "Financial envelopes for passing bids will be released in {{currency}}. Technical reviews will be locked.",
     "confirmRelease": "Confirm release",
     "technicalReviews": "Technical evaluations",
-    "technicalHint": "Record compliance and a technical quality score for each passing bid. The quality score is a committee input.",
+    "technicalHint": "Record compliance and a technical quality score for each passing bid.",
     "technicalLocked": "Financial opening locked the technical evaluations.",
     "financialReviews": "Financial evaluations",
     "financialReviewHint": "Record each quoted price in {{currency}}. Only bids that passed technical review appear here.",
@@ -115,7 +116,9 @@
     "notes": "Reviewer notes",
     "save": "Save evaluation",
     "saved": "Saved.",
-    "failed": "The request failed. Try again."
+    "failed": "The request failed. Try again.",
+    "reviewerRoles": "Reviewer roles for this tender",
+    "editReviewer": "Edit roles"
   },
   "enrollment": {
     "title": "User invitations",
@@ -145,7 +148,15 @@
     "confirmPassword": "Confirm password",
     "mismatch": "The passwords do not match.",
     "accountCreated": "Your account is ready. Sign in using the email address your administrator invited.",
-    "needsInvite": "Open the private invitation link from your administrator to create an account."
+    "needsInvite": "Open the private invitation link from your administrator to create an account.",
+    "noEntityRole": "No organization-wide role (for tender reviewers)",
+    "manageSupplierUsers": "Manage supplier users",
+    "supplierDelegation": "Supplier user management permissions",
+    "supplierDelegationSaved": "Supplier user management permission updated.",
+    "supplierDelegationFailed": "No active representative with that email was found in the selected supplier organization.",
+    "grantPermission": "Grant permission",
+    "revokePermission": "Revoke permission",
+    "savePermission": "Save permission"
   },
   "bids": {
     "heading": "Your bid",
@@ -205,7 +216,7 @@
           "reactivated": "Entity reactivated"
         },
         "account": { "invited": "User invited" },
-        "supplier": { "created": "Supplier registered" },
+        "supplier": { "created": "Supplier registered", "user_management_changed": "Supplier user management permission updated" },
         "cross_entity_grant": {
           "created": "Cross-entity grant created",
           "revoked": "Cross-entity grant revoked"
@@ -503,19 +514,22 @@
       "tableStatus": "Status",
       "requiresContext": "Select a supplier organization context before managing users.",
       "loadFailed": "Could not load memberships.",
-      "createFailed": "Could not add membership."
+      "createFailed": "Could not add membership.",
+      "confirmRevoke": "Revoke the supplier membership for {{email}}?",
+      "revoke": "Revoke membership",
+      "revoked": "Supplier membership revoked.",
+      "revokeFailed": "Could not revoke the supplier membership.",
+      "tableActions": "Actions"
     }
   },
   "roles": {
+    "PlatformAdministrator": "Platform administrator",
     "EntityAdministrator": "Entity administrator",
     "ProcurementOfficer": "Procurement officer",
-    "TenderCreator": "Tender creator",
     "BidOpeningOfficer": "Bid opening officer",
-    "ScoringOfficer": "Scoring officer",
+    "TechnicalReviewer": "Technical reviewer",
     "FinancialReviewer": "Financial reviewer",
-    "AwardApprover": "Award approver",
-    "AuthorizedAuditor": "Authorized auditor",
-    "SupplierOrgAdmin": "Supplier organization administrator",
-    "SupplierUser": "Supplier user"
+    "AwardOfficer": "Award officer",
+    "SupplierRepresentative": "Supplier representative"
   }
 }

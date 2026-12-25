@@ -12,7 +12,7 @@ namespace EProcurement.IntegrationTests.Phase1;
 public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
 {
   [Fact]
-  public async Task SupplierOrgAdmin_ListsAndCreatesMembers_OnlyForActiveSupplierContext()
+  public async Task DelegatedSupplierRepresentative_ListsAndCreatesMembers_OnlyForActiveSupplierContext()
   {
     await fixture.EnsureMigratedAsync();
     var adminEmail = NewEmail();
@@ -40,7 +40,7 @@ public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
     var created = await client.SendAsync(
       HttpMethod.Post,
       $"/api/supplier/organizations/{supplierA}/memberships",
-      new { email = memberEmail, roles = new[] { RoleNames.SupplierUser } });
+      new { email = memberEmail, roles = new[] { RoleNames.SupplierRepresentative } });
     Assert.Equal(HttpStatusCode.Created, created.StatusCode);
     Assert.True(await AuditExistsAsync(AuditActions.Supplier.MembershipCreated));
 
@@ -48,7 +48,7 @@ public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
     await otherAdmin.LoginAsync(otherAdminEmail);
     using var otherSupplier = await otherAdmin.SendAsync(
       HttpMethod.Post, $"/api/supplier/organizations/{supplierB}/memberships",
-      new { email = memberEmail, roles = new[] { RoleNames.SupplierUser } });
+      new { email = memberEmail, roles = new[] { RoleNames.SupplierRepresentative } });
     Assert.Equal(HttpStatusCode.Conflict, otherSupplier.StatusCode);
 
     var entityAdminEmail = NewEmail();
@@ -59,7 +59,7 @@ public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
     await entityAdmin.LoginAsync(entityAdminEmail);
     using var governmentMembership = await entityAdmin.SendAsync(
       HttpMethod.Post, $"/api/entities/{entityId}/memberships",
-      new { email = memberEmail, roles = new[] { RoleNames.TenderCreator } });
+      new { email = memberEmail, roles = new[] { RoleNames.ProcurementOfficer } });
     Assert.Equal(HttpStatusCode.Conflict, governmentMembership.StatusCode);
 
     var cross = await client.SendAsync(HttpMethod.Get, $"/api/supplier/organizations/{supplierB}/memberships");
@@ -221,10 +221,10 @@ public sealed class Phase1ScopeClosureTests(PostgreSqlRoleTestsFixture fixture)
       """
       INSERT INTO "Suppliers" ("Id", "Code", "LegalName", "CreatedAtUtc")
       VALUES (@id, @code, 'Supplier', now());
-      INSERT INTO "SupplierMemberships" ("Id", "UserId", "SupplierId", "Status", "CreatedAtUtc")
-      VALUES (@membershipId, @userId, @id, 'Active', now());
+      INSERT INTO "SupplierMemberships" ("Id", "UserId", "SupplierId", "Status", "CreatedAtUtc", "CanManageUsers")
+      VALUES (@membershipId, @userId, @id, 'Active', now(), true);
       INSERT INTO "SupplierMembershipRoles" ("Id", "SupplierMembershipId", "RoleDefinitionId")
-      SELECT @roleId, @membershipId, "Id" FROM "RoleDefinitions" WHERE "Name" = 'SupplierOrgAdmin';
+      SELECT @roleId, @membershipId, "Id" FROM "RoleDefinitions" WHERE "Name" = 'SupplierRepresentative';
       """,
       ("id", supplierId),
       ("code", "S" + supplierId.ToString("N")[..10]),

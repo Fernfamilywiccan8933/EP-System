@@ -5,6 +5,7 @@ using EProcurement.Application.Auth;
 using EProcurement.Application.Auditing;
 using EProcurement.Application.Platform;
 using EProcurement.Application.Rbac;
+using EProcurement.Application.Suppliers;
 using EProcurement.IntegrationTests.Database;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -54,17 +55,17 @@ public sealed class AccountEnrollmentTests(PostgreSqlRoleTestsFixture fixture)
 
         var scenarios = new[]
         {
-            ("entity", entity.Id, RoleNames.EntityAdministrator, PermissionNames.EntityUsersManage),
-            ("entity", entity.Id, RoleNames.ProcurementOfficer, PermissionNames.EntityTendersPublish),
-            ("supplier", supplier.Id, RoleNames.SupplierOrgAdmin, PermissionNames.SupplierUsersManage),
-            ("supplier", supplier.Id, RoleNames.SupplierUser, PermissionNames.SupplierBidsSubmit),
+            ("entity", entity.Id, RoleNames.EntityAdministrator, PermissionNames.EntityUsersManage, false),
+            ("entity", entity.Id, RoleNames.ProcurementOfficer, PermissionNames.EntityTendersPublish, false),
+            ("supplier", supplier.Id, RoleNames.SupplierRepresentative, PermissionNames.SupplierUsersManage, true),
+            ("supplier", supplier.Id, RoleNames.SupplierRepresentative, PermissionNames.SupplierBidsSubmit, false),
         };
 
-        foreach (var (kind, organizationId, role, capability) in scenarios)
+        foreach (var (kind, organizationId, role, capability, delegateManagement) in scenarios)
         {
-            var email = $"{role.ToLowerInvariant()}-{marker}@example.test";
+            var email = $"{role.ToLowerInvariant()}-{delegateManagement.ToString().ToLowerInvariant()}-{marker}@example.test";
             using var issued = await admin.SendAsync(HttpMethod.Post, $"{basePath}/invitations",
-                new InviteAccountRequest(email, kind, organizationId, role));
+                new InviteAccountRequest(email, kind, organizationId, role, delegateManagement));
             Assert.Equal(HttpStatusCode.OK, issued.StatusCode);
             Assert.True(issued.Headers.CacheControl?.NoStore);
             var invitation = await issued.Content.ReadFromJsonAsync<JsonElement>();
@@ -93,6 +94,42 @@ public sealed class AccountEnrollmentTests(PostgreSqlRoleTestsFixture fixture)
                 .Select(value => value.GetString()).ToList();
             Assert.Contains(capability, permitted);
             Assert.DoesNotContain(PermissionNames.PlatformUsersInvite, permitted);
+            if (kind == "supplier")
+            {
+                var managementPath = $"{basePath}/suppliers/{organizationId}/user-management";
+                var supplierPath = $"/api/supplier/organizations/{organizationId}";
+                Assert.Equal(delegateManagement, permitted.Contains(PermissionNames.SupplierUsersManage));
+                using var selfGrant = await member.SendAsync(HttpMethod.Put, managementPath, new SetSupplierUserManagementRequest(email, true));
+                Assert.Equal(HttpStatusCode.Forbidden, selfGrant.StatusCode);
+                var colleague = new InviteSupplierRepresentativeRequest($"colleague-{marker}@example.test");
+                using var crossSupplier = await member.SendAsync(HttpMethod.Post, $"/api/supplier/organizations/{Guid.NewGuid()}/invitations", colleague);
+                Assert.Equal(HttpStatusCode.Forbidden, crossSupplier.StatusCode);
+                using var supplierInvitation = await member.SendAsync(HttpMethod.Post, $"{supplierPath}/invitations", colleague);
+                Assert.Equal(delegateManagement ? HttpStatusCode.OK : HttpStatusCode.Forbidden, supplierInvitation.StatusCode);
+                if (delegateManagement)
+                {
+                    var colleagueToken = (await supplierInvitation.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+                    using var enrolled = await publicClient.PostAsJsonAsync("/api/auth/signup", new AcceptInvitationRequest(colleagueToken, "Password1"));
+                    Assert.Equal(HttpStatusCode.NoContent, enrolled.StatusCode);
+                    using var list = await member.SendAsync(HttpMethod.Get, $"{supplierPath}/memberships");
+                    var colleagueRow = Assert.Single((await list.Content.ReadFromJsonAsync<SupplierMembershipResponse[]>())!,
+                        row => row.Email == colleague.Email);
+                    Assert.False(colleagueRow.CanManageUsers);
+                    Assert.Equal(RoleNames.SupplierRepresentative, Assert.Single(colleagueRow.Roles));
+                    using var revoked = await member.SendAsync(HttpMethod.Delete, $"{supplierPath}/memberships/{colleagueRow.Id}");
+                    Assert.Equal(HttpStatusCode.NoContent, revoked.StatusCode);
+                    using var refreshed = await member.SendAsync(HttpMethod.Get, $"{supplierPath}/memberships");
+                    Assert.Contains((await refreshed.Content.ReadFromJsonAsync<SupplierMembershipResponse[]>())!,
+                        row => row.Id == colleagueRow.Id && row.Status == "Revoked");
+                }
+                using var update = await admin.SendAsync(HttpMethod.Put, managementPath, new SetSupplierUserManagementRequest(email, !delegateManagement));
+                Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+                using var changed = await member.SendAsync(HttpMethod.Get, "/api/me/capabilities");
+                var updated = (await changed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("permissions").EnumerateArray()
+                    .Select(value => value.GetString()).ToList();
+                Assert.Equal(!delegateManagement, updated.Contains(PermissionNames.SupplierUsersManage));
+                Assert.Contains(PermissionNames.SupplierBidsSubmit, updated);
+            }
             using var forbidden = await member.SendAsync(HttpMethod.Get, basePath);
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         }
@@ -104,8 +141,8 @@ public sealed class AccountEnrollmentTests(PostgreSqlRoleTestsFixture fixture)
             && item.Resource?.Subject.NameAr == entity.NameAr);
         Assert.Contains(items, item => item.ResourceId == supplier.Id.ToString("D")
             && item.Resource?.Subject.NameEn == supplier.NameEn);
-        foreach (var (_, _, role, _) in scenarios)
+        foreach (var (_, _, role, _, delegateManagement) in scenarios)
             Assert.Contains(items, item => item.Action == AuditActions.Platform.AccountInvited
-                && item.Resource?.Subject.NameEn == $"{role.ToLowerInvariant()}-{marker}@example.test");
+                && item.Resource?.Subject.NameEn == $"{role.ToLowerInvariant()}-{delegateManagement.ToString().ToLowerInvariant()}-{marker}@example.test");
     }
 }

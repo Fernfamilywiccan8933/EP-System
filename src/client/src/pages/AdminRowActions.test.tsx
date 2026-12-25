@@ -15,7 +15,7 @@ const time = '2026-12-01T12:00:00Z'
 
 const members: EntityMembershipResponse[] = [
   { id: 'alice', userId: 'a', email: 'alice@example.test', status: 'Active', roles: ['ProcurementOfficer'], createdAtUtc: time },
-  { id: 'bob', userId: 'b', email: 'bob@example.test', status: 'Active', roles: ['FinancialReviewer'], createdAtUtc: time },
+  { id: 'bob', userId: 'b', email: 'bob@example.test', status: 'Active', roles: ['AwardOfficer'], createdAtUtc: time },
 ]
 
 const entities: GovernmentEntityResponse[] = [
@@ -81,7 +81,7 @@ it('edits roles explicitly, cancels by keyboard, and keeps the selections throug
   const first = deferredResponse()
   let attempts = 0
   const { writes, reads } = renderAdmin('/entity/memberships', () => ++attempts === 1 ? first.response
-    : Response.json({ ...members[0], roles: ['TenderCreator'] }))
+    : Response.json({ ...members[0], roles: ['BidOpeningOfficer'] }))
 
   const row = await screen.findByRole('row', { name: /alice@example.test/ })
   const trigger = within(row).getByRole('button', { name: 'Edit roles' })
@@ -96,7 +96,7 @@ it('edits roles explicitly, cancels by keyboard, and keeps the selections throug
     const officer = within(editor).getByRole('checkbox', { name: 'Procurement officer' })
     officer.focus()
     await user.keyboard(' ')
-    await user.click(within(editor).getByRole('checkbox', { name: 'Tender creator' }))
+    await user.click(within(editor).getByRole('checkbox', { name: 'Bid opening officer' }))
   }
   await changeRoles(panel)
   expect(writes).toEqual([])
@@ -109,7 +109,7 @@ it('edits roles explicitly, cancels by keyboard, and keeps the selections throug
   await user.click(trigger)
   panel = screen.getByRole('form', { name: 'Edit roles' })
   expect(within(panel).getByRole('checkbox', { name: 'Procurement officer' })).toBeChecked()
-  expect(within(panel).getByRole('checkbox', { name: 'Tender creator' })).not.toBeChecked()
+  expect(within(panel).getByRole('checkbox', { name: 'Bid opening officer' })).not.toBeChecked()
   await changeRoles(panel)
   const save = within(panel).getByRole('button', { name: 'Save changes' })
   await user.click(save)
@@ -117,19 +117,19 @@ it('edits roles explicitly, cancels by keyboard, and keeps the selections throug
   expect(within(panel).getByRole('status')).toHaveTextContent('Applying changes')
   expect(within(row).getByText('Procurement officer')).toBeInTheDocument()
   fireEvent.submit(panel)
-  expect(writes).toEqual([{ method: 'PUT', path: `${membershipPath}/alice/roles`, body: { roles: ['TenderCreator'] } }])
+  expect(writes).toEqual([{ method: 'PUT', path: `${membershipPath}/alice/roles`, body: { roles: ['BidOpeningOfficer'] } }])
 
   first.resolve(new Response(null, { status: 503 }))
   expect(await within(panel).findByRole('alert')).toHaveTextContent('Could not update roles')
-  expect(within(panel).getByRole('checkbox', { name: 'Tender creator' })).toBeChecked()
+  expect(within(panel).getByRole('checkbox', { name: 'Bid opening officer' })).toBeChecked()
   await user.click(screen.getByRole('button', { name: 'Arabic' }))
   expect(document.documentElement.dir).toBe('rtl')
-  expect(within(panel).getByRole('checkbox', { name: 'منشئ المناقصات' })).toBeChecked()
+  expect(within(panel).getByRole('checkbox', { name: 'مسؤول فتح المظاريف' })).toBeChecked()
   expect(within(panel).getByRole('checkbox', { name: 'مسؤول المشتريات' })).not.toBeChecked()
   await user.click(within(panel).getByRole('button', { name: 'حفظ التغييرات' }))
   expect(await screen.findByText('تم حفظ أدوار العضوية.')).toHaveAttribute('role', 'status')
-  expect(within(row).getByText('منشئ المناقصات')).toBeInTheDocument()
-  expect(within(screen.getByRole('row', { name: /bob@example.test/ })).getByText('مراجع مالي')).toBeInTheDocument()
+  expect(within(row).getByText('مسؤول فتح المظاريف')).toBeInTheDocument()
+  expect(within(screen.getByRole('row', { name: /bob@example.test/ })).getByText('مسؤول الترسية')).toBeInTheDocument()
   expect(trigger).toHaveFocus()
   expect(writes).toHaveLength(2)
   expect(writes[0]).toEqual(writes[1])

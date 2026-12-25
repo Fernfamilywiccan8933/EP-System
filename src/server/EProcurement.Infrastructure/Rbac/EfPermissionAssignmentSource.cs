@@ -45,17 +45,20 @@ public sealed class EfPermissionAssignmentSource(ApplicationDbContext db) : IPer
         Guid supplierId,
         CancellationToken cancellationToken = default)
     {
-        return await (
-                from membership in db.SupplierMemberships.AsNoTracking()
+        var memberships = db.SupplierMemberships.AsNoTracking().Where(membership => membership.UserId == userId
+            && membership.SupplierId == supplierId && membership.Status == MembershipStatus.Active);
+        var assigned = await (
+                from membership in memberships
                 join assignment in db.SupplierMembershipRoles.AsNoTracking() on membership.Id equals assignment.SupplierMembershipId
                 join link in db.RolePermissions.AsNoTracking() on assignment.RoleDefinitionId equals link.RoleDefinitionId
                 join permission in db.PermissionDefinitions.AsNoTracking() on link.PermissionDefinitionId equals permission.Id
-                where membership.UserId == userId
-                    && membership.SupplierId == supplierId
-                    && membership.Status == MembershipStatus.Active
                 select new AssignedPermission(permission.Name, permission.RequiredScope))
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
+            .ToListAsync(cancellationToken);
+
+        if (await memberships.AnyAsync(membership => membership.CanManageUsers, cancellationToken))
+            assigned.Add(new AssignedPermission(PermissionNames.SupplierUsersManage, PermissionScope.SupplierOrganization));
+
+        return assigned;
     }
 
     public async Task<IReadOnlyList<AssignedPermission>> GetTenderRoleAssignmentsAsync(

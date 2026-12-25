@@ -204,7 +204,8 @@ public sealed class EntityMembershipService(
                 throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
             }
 
-            if (platformExempt)
+            if (platformExempt || (actorPermissions.Contains(PermissionNames.EntityUsersManage)
+                && role.Name is RoleNames.ProcurementOfficer or RoleNames.BidOpeningOfficer or RoleNames.AwardOfficer))
             {
                 continue;
             }

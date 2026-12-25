@@ -84,8 +84,8 @@ export function TenderEvaluationPanel({ entityId, tenderId, deadline, now, requi
       </div>
     </dialog>
     <Feedback {...action} />
-    {opening.canReview && opening.technicalOpenedAtUtc && <TechnicalPanel api={api} locked={Boolean(opening.financialOpenedAtUtc)} />}
-    {opening.canReview && opening.financialOpenedAtUtc && opening.currency && <FinancialPanel api={api} currency={opening.currency} requirements={requirements} locked={Boolean(opening.financialReviewsLocked)} />}
+    {opening.canReviewTechnical && opening.technicalOpenedAtUtc && <TechnicalPanel api={api} locked={Boolean(opening.financialOpenedAtUtc)} />}
+    {opening.canReviewFinancial && opening.financialOpenedAtUtc && opening.currency && <FinancialPanel api={api} currency={opening.currency} requirements={requirements} locked={Boolean(opening.financialReviewsLocked)} />}
   </section>
 }
 
@@ -93,6 +93,8 @@ function CommitteePanel({ api }: { api: EvaluationApi }) {
   const { t } = useTranslation()
   const id = useId()
   const [email, setEmail] = useState('')
+  const [technical, setTechnical] = useState(false)
+  const [financial, setFinancial] = useState(false)
   const { state, retry, updateData } = useApiRequest(api.committee)
   const action = useEvaluationAction()
   return <section className="panel bid-panel" aria-labelledby={id}>
@@ -103,9 +105,11 @@ function CommitteePanel({ api }: { api: EvaluationApi }) {
       <form className="bid-panel" onSubmit={event => {
         event.preventDefault()
         void action.run(async () => {
-          const member = await api.assign(email.trim())
+          const member = await api.assign(email.trim(), technical, financial)
           updateData(list => [...list.filter(item => item.membershipId !== member.membershipId), member])
           setEmail('')
+          setTechnical(false)
+          setFinancial(false)
         })
       }}>
         <div className="form-field">
@@ -113,11 +117,30 @@ function CommitteePanel({ api }: { api: EvaluationApi }) {
           <input className="form-field__input" id={`${id}-email`} dir="ltr" type="email" value={email}
             onChange={event => setEmail(event.target.value)} required />
         </div>
-        <button className="btn btn--secondary" disabled={action.busy}>{t('evaluation.assign')}</button>
+        <fieldset className="role-picker">
+          <legend>{t('evaluation.reviewerRoles')}</legend>
+          <label className="role-picker__option">
+            <input type="checkbox" checked={technical} onChange={event => setTechnical(event.currentTarget.checked)} />
+            {t('roles.TechnicalReviewer')}
+          </label>
+          <label className="role-picker__option">
+            <input type="checkbox" checked={financial} onChange={event => setFinancial(event.currentTarget.checked)} />
+            {t('roles.FinancialReviewer')}
+          </label>
+        </fieldset>
+        <button className="btn btn--secondary" disabled={action.busy || (!technical && !financial)}>{t('evaluation.assign')}</button>
       </form>
       {state.data.length ? <ul className="bid-panel">
         {state.data.map(member => <li className="bid-panel__actions" key={member.membershipId}>
           <bdi>{member.email}</bdi>
+          {member.canReviewTechnical && <span>{t('roles.TechnicalReviewer')}</span>}
+          {member.canReviewFinancial && <span>{t('roles.FinancialReviewer')}</span>}
+          <button type="button" className="btn btn--secondary" disabled={action.busy} onClick={() => {
+            setEmail(member.email)
+            setTechnical(member.canReviewTechnical)
+            setFinancial(member.canReviewFinancial)
+            document.getElementById(`${id}-email`)?.focus()
+          }}>{t('evaluation.editReviewer')}</button>
           <button type="button" className="btn btn--secondary" disabled={action.busy} onClick={() => {
             if (window.confirm(t('evaluation.confirmRemove', { email: member.email }))) {
               void action.run(async () => {

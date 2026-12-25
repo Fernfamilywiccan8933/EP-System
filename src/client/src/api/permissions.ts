@@ -23,15 +23,11 @@ export function canAccessPlatformEntities(permissions: readonly string[]): boole
   )
 }
 
-/** Roles assignable through entity membership (excludes supplier/committee-only roles). */
-export const SUPPLIER_MEMBERSHIP_ROLES = ['SupplierOrgAdmin', 'SupplierUser'] as const
+export const SUPPLIER_REPRESENTATIVE = 'SupplierRepresentative'
 
 export const ENTITY_MEMBERSHIP_ROLES = [
   'EntityAdministrator',
   'ProcurementOfficer',
-  'TenderCreator',
   'BidOpeningOfficer',
-  'FinancialReviewer',
-  'ScoringOfficer',
-  'AwardApprover',
+  'AwardOfficer',
 ] as const

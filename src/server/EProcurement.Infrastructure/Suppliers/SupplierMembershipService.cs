@@ -5,7 +5,6 @@ using EProcurement.Application.Rbac;
 using EProcurement.Application.Suppliers;
 using EProcurement.Application.Tenancy;
 using EProcurement.Domain.Membership;
-using EProcurement.Domain.Rbac;
 using EProcurement.Infrastructure.Auth;
 using EProcurement.Infrastructure.Data;
 using EProcurement.Infrastructure.Identity;
@@ -69,7 +68,8 @@ public sealed class SupplierMembershipService(
             throw new AppException(409, ErrorCodes.Conflict, "A conflicting record already exists.");
         }
 
-        var roles = await ResolveRolesAsync(requestModel.Roles, cancellationToken).ConfigureAwait(false);
+        if (requestModel.Roles?.Any(role => role != RoleNames.SupplierRepresentative) == true)
+            throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
         var membership = new SupplierMembership
         {
             Id = Guid.NewGuid(),
@@ -79,15 +79,12 @@ public sealed class SupplierMembershipService(
             CreatedAtUtc = DateTimeOffset.UtcNow,
         };
         db.SupplierMemberships.Add(membership);
-        foreach (var role in roles)
+        db.SupplierMembershipRoles.Add(new SupplierMembershipRole
         {
-            db.SupplierMembershipRoles.Add(new SupplierMembershipRole
-            {
-                Id = Guid.NewGuid(),
-                SupplierMembershipId = membership.Id,
-                RoleDefinitionId = role.Id,
-            });
-        }
+            Id = Guid.NewGuid(),
+            SupplierMembershipId = membership.Id,
+            RoleDefinitionId = RbacCatalog.GetRole(RoleNames.SupplierRepresentative).Id,
+        });
 
         var metadata = JsonSerializer.Serialize(new { supplierId = supplierOrganizationId.ToString("D") });
         audit.Stage(new AuditEntry(
@@ -103,50 +100,25 @@ public sealed class SupplierMembershipService(
         return await MapOneAsync(membership, cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<IReadOnlyList<RoleDefinition>> ResolveRolesAsync(
-        IReadOnlyList<string>? names,
-        CancellationToken cancellationToken)
+    public async Task RevokeAsync(Guid supplierOrganizationId, Guid membershipId, CancellationToken cancellationToken = default)
     {
-        var distinct = (names ?? [])
-            .Where(name => !string.IsNullOrWhiteSpace(name))
-            .Select(name => name.Trim())
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-        if (distinct.Length == 0)
+        unitOfWork.EnsureSupplierTransaction();
+        var actor = RequireActor();
+        var changed = await db.SupplierMemberships.Where(member => member.SupplierId == supplierOrganizationId
+                && member.Id == membershipId && member.Status == MembershipStatus.Active
+                && !member.CanManageUsers && member.UserId != actor)
+            .ExecuteUpdateAsync(update => update.SetProperty(member => member.Status, MembershipStatus.Revoked), cancellationToken);
+        if (changed == 0)
         {
-            return [];
+            var revoked = await db.SupplierMemberships.AnyAsync(member => member.SupplierId == supplierOrganizationId
+                && member.Id == membershipId && member.Status == MembershipStatus.Revoked, cancellationToken);
+            if (revoked) return;
+            throw new AppException(404, ErrorCodes.NotFound, "This active supplier membership cannot be revoked.");
         }
 
-        var roles = await db.RoleDefinitions
-            .Where(role => distinct.Contains(role.Name))
-            .ToListAsync(cancellationToken)
-            .ConfigureAwait(false);
-        if (roles.Count != distinct.Length)
-        {
-            throw new AppException(400, ErrorCodes.Validation, "One or more roles are unknown.");
-        }
-
-        foreach (var role in roles)
-        {
-            if (!RoleAssignmentRules.Allows(role.AllowedAssignmentKinds, RoleAssignmentKind.SupplierMembershipRole))
-            {
-                throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
-            }
-
-            var rolePermissions = await (
-                    from link in db.RolePermissions.AsNoTracking()
-                    join permission in db.PermissionDefinitions.AsNoTracking() on link.PermissionDefinitionId equals permission.Id
-                    where link.RoleDefinitionId == role.Id
-                    select new AssignedPermission(permission.Name, permission.RequiredScope))
-                .ToListAsync(cancellationToken)
-                .ConfigureAwait(false);
-            if (!RoleAssignmentRules.SupplierActorMayAssign(rolePermissions))
-            {
-                throw new AppException(403, ErrorCodes.AccessDenied, "Access denied.");
-            }
-        }
-
-        return roles;
+        audit.Stage(new AuditEntry(AuditActions.Supplier.MembershipRevoked, nameof(SupplierMembership), membershipId.ToString("D"),
+            actor, null, JsonSerializer.Serialize(new { supplierId = supplierOrganizationId }), request.IpAddress, request.CorrelationId));
+        await db.SaveChangesAsync(cancellationToken);
     }
 
     private async Task<SupplierMembershipResponse> MapOneAsync(SupplierMembership membership, CancellationToken cancellationToken)
@@ -190,7 +162,8 @@ public sealed class SupplierMembershipService(
             emailById.GetValueOrDefault(membership.UserId, string.Empty),
             membership.Status.ToString(),
             rolesByMembership.GetValueOrDefault(membership.Id) ?? [],
-            membership.CreatedAtUtc)).ToArray();
+            membership.CreatedAtUtc,
+            membership.CanManageUsers)).ToArray();
     }
 
     private async Task SaveAsync(CancellationToken cancellationToken)

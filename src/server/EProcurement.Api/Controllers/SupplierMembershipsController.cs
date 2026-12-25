@@ -27,4 +27,12 @@ public sealed class SupplierMembershipsController(ISupplierMembershipService mem
         var created = await memberships.CreateAsync(supplierOrganizationId, request, cancellationToken);
         return Created($"/api/supplier/organizations/{supplierOrganizationId}/memberships/{created.Id}", created);
     }
+
+    [HttpDelete("{membershipId:guid}")]
+    public async Task<IActionResult> Revoke(
+        Guid supplierOrganizationId, Guid membershipId, CancellationToken cancellationToken)
+    {
+        await memberships.RevokeAsync(supplierOrganizationId, membershipId, cancellationToken);
+        return NoContent();
+    }
 }

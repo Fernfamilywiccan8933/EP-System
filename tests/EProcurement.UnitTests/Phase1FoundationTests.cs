@@ -45,9 +45,9 @@ public sealed class Phase1FoundationTests
     }
 
     [Fact]
-    public void TenderCreatorSeed_IncludesEntityAndTenderPermissions()
+    public void ProcurementOfficerSeed_IncludesEntityAndTenderPermissions()
     {
-        var permissions = RbacCatalog.PermissionNamesForRole(RoleNames.TenderCreator);
+        var permissions = RbacCatalog.PermissionNamesForRole(RoleNames.ProcurementOfficer);
         Assert.Contains(PermissionNames.EntityTendersCreate, permissions);
         Assert.Contains(PermissionNames.TenderUpdate, permissions);
         Assert.Contains(PermissionNames.TenderViewInternal, permissions);
@@ -60,28 +60,30 @@ public sealed class Phase1FoundationTests
         Assert.Contains(RbacCatalog.Permissions, permission => permission.Name == PermissionNames.EntityScoringRunOfficial);
         var scoring = Assert.Single(RbacCatalog.Roles,
             role => role.PermissionNames.Contains(PermissionNames.EntityScoringRunOfficial));
-        Assert.Equal(RoleNames.ScoringOfficer, scoring.Name);
+        Assert.Equal(RoleNames.AwardOfficer, scoring.Name);
         Assert.Equal(RoleAssignmentKind.EntityMembershipRole, scoring.AllowedAssignmentKinds);
-        Assert.Single(scoring.PermissionNames);
+        Assert.Contains(PermissionNames.EntityAwardsDecide, scoring.PermissionNames);
+        Assert.Equal(8, RbacCatalog.Roles.Count);
+        Assert.DoesNotContain(PermissionNames.SupplierUsersManage, RbacCatalog.PermissionNamesForRole(RoleNames.SupplierRepresentative));
     }
 
     [Fact]
     public void AssignmentKinds_RejectCommitteeAndPlatformRolesOnEntityMembership()
     {
         Assert.False(RoleAssignmentRules.Allows(
-            RbacCatalog.GetRole(RoleNames.CommitteeMember).AllowedAssignmentKinds,
+            RbacCatalog.GetRole(RoleNames.TechnicalReviewer).AllowedAssignmentKinds,
             RoleAssignmentKind.EntityMembershipRole));
         Assert.False(RoleAssignmentRules.Allows(
-            RbacCatalog.GetRole(RoleNames.CommitteeChair).AllowedAssignmentKinds,
+            RbacCatalog.GetRole(RoleNames.FinancialReviewer).AllowedAssignmentKinds,
             RoleAssignmentKind.EntityMembershipRole));
         Assert.False(RoleAssignmentRules.Allows(
             RbacCatalog.GetRole(RoleNames.PlatformAdministrator).AllowedAssignmentKinds,
             RoleAssignmentKind.EntityMembershipRole));
         Assert.True(RoleAssignmentRules.Allows(
-            RbacCatalog.GetRole(RoleNames.TenderCreator).AllowedAssignmentKinds,
+            RbacCatalog.GetRole(RoleNames.ProcurementOfficer).AllowedAssignmentKinds,
             RoleAssignmentKind.EntityMembershipRole));
         Assert.False(RoleAssignmentRules.Allows(
-            RbacCatalog.GetRole(RoleNames.SupplierUser).AllowedAssignmentKinds,
+            RbacCatalog.GetRole(RoleNames.SupplierRepresentative).AllowedAssignmentKinds,
             RoleAssignmentKind.EntityMembershipRole));
     }
 
@@ -100,12 +102,12 @@ public sealed class Phase1FoundationTests
     }
 
     [Fact]
-    public void EntityAdmin_CannotGrantAwardOrPlatformPermissions_ButCanGrantTenderCreator()
+    public void GeneralDelegationRule_RejectsPermissionsOutsideTheActorScope()
     {
         var actor = RbacCatalog.PermissionNamesForRole(RoleNames.EntityAdministrator).ToHashSet(StringComparer.Ordinal);
-        Assert.False(RoleAssignmentRules.EntityActorMayAssign(actor, PermissionsOf(RoleNames.AwardApprover)));
+        Assert.False(RoleAssignmentRules.EntityActorMayAssign(actor, PermissionsOf(RoleNames.AwardOfficer)));
         Assert.False(RoleAssignmentRules.EntityActorMayAssign(actor, PermissionsOf(RoleNames.PlatformAdministrator)));
-        Assert.True(RoleAssignmentRules.EntityActorMayAssign(actor, PermissionsOf(RoleNames.TenderCreator)));
+        Assert.False(RoleAssignmentRules.EntityActorMayAssign(actor, PermissionsOf(RoleNames.ProcurementOfficer)));
     }
 
     [Fact]

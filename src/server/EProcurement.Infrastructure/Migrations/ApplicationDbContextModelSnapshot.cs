@@ -383,6 +383,12 @@ namespace EProcurement.Infrastructure.Migrations
                     b.Property<Guid>("EntityMembershipId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("CanReviewFinancial")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("CanReviewTechnical")
+                        .HasColumnType("boolean");
+
                     b.HasKey("GovernmentEntityId", "TenderId", "EntityMembershipId");
 
                     b.HasIndex("GovernmentEntityId", "EntityMembershipId");
@@ -553,6 +559,9 @@ namespace EProcurement.Infrastructure.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("CanManageUsers")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -845,68 +854,38 @@ namespace EProcurement.Infrastructure.Migrations
                         new
                         {
                             Id = new Guid("6b932e04-0d6b-5983-a2d5-e6f88ceec3c6"),
-                            AllowedAssignmentKinds = 2,
+                            AllowedAssignmentKinds = 10,
                             Name = "ProcurementOfficer"
                         },
                         new
                         {
-                            Id = new Guid("5327f395-10eb-562e-89fb-ddfb1d0361f9"),
-                            AllowedAssignmentKinds = 10,
-                            Name = "TenderCreator"
-                        },
-                        new
-                        {
                             Id = new Guid("63be1559-2afb-5430-9cc3-fa217de72dba"),
-                            AllowedAssignmentKinds = 10,
+                            AllowedAssignmentKinds = 2,
                             Name = "BidOpeningOfficer"
                         },
                         new
                         {
+                            Id = new Guid("c4381a7f-9595-5a4e-8197-7b1c29f6e22b"),
+                            AllowedAssignmentKinds = 16,
+                            Name = "TechnicalReviewer"
+                        },
+                        new
+                        {
                             Id = new Guid("a32eada2-376c-54b0-b03f-3e39a3c6e043"),
-                            AllowedAssignmentKinds = 10,
+                            AllowedAssignmentKinds = 16,
                             Name = "FinancialReviewer"
                         },
                         new
                         {
-                            Id = new Guid("ab0f7914-28a5-5d94-99e9-dff006d94db4"),
+                            Id = new Guid("f7d57c49-fb58-5a8c-8463-818b5ff5b692"),
                             AllowedAssignmentKinds = 2,
-                            Name = "ScoringOfficer"
+                            Name = "AwardOfficer"
                         },
                         new
                         {
-                            Id = new Guid("11e808ab-4341-57bc-86eb-feda7df7ff4e"),
-                            AllowedAssignmentKinds = 10,
-                            Name = "AwardApprover"
-                        },
-                        new
-                        {
-                            Id = new Guid("cc2eec2a-bfc0-5126-a7da-13745aa19970"),
-                            AllowedAssignmentKinds = 16,
-                            Name = "CommitteeMember"
-                        },
-                        new
-                        {
-                            Id = new Guid("fbd0a2f9-4b02-5fb4-8fa3-3f2d828dd2eb"),
-                            AllowedAssignmentKinds = 16,
-                            Name = "CommitteeChair"
-                        },
-                        new
-                        {
-                            Id = new Guid("f5545cf5-d534-555d-9913-0e70330903bf"),
+                            Id = new Guid("1bbf8ba3-3953-5de6-9d9d-a9d47858f0bc"),
                             AllowedAssignmentKinds = 4,
-                            Name = "SupplierOrgAdmin"
-                        },
-                        new
-                        {
-                            Id = new Guid("64c60ede-214f-5998-bec5-d673d4ee1bc1"),
-                            AllowedAssignmentKinds = 4,
-                            Name = "SupplierUser"
-                        },
-                        new
-                        {
-                            Id = new Guid("e9856dbe-9197-59cb-af24-3132a964e924"),
-                            AllowedAssignmentKinds = 3,
-                            Name = "AuthorizedAuditor"
+                            Name = "SupplierRepresentative"
                         });
                 });
 
@@ -973,27 +952,7 @@ namespace EProcurement.Infrastructure.Migrations
                         new
                         {
                             RoleDefinitionId = new Guid("752d1289-f628-5e7d-8e88-eb5edc820616"),
-                            PermissionDefinitionId = new Guid("c33c331e-f97e-58ad-b453-b9fa16e6d312")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("752d1289-f628-5e7d-8e88-eb5edc820616"),
-                            PermissionDefinitionId = new Guid("0960641e-0f5d-5737-b761-c2b7fd0f2d04")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("752d1289-f628-5e7d-8e88-eb5edc820616"),
-                            PermissionDefinitionId = new Guid("663d0cd3-7d60-5066-9380-53d353b0d3b9")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("752d1289-f628-5e7d-8e88-eb5edc820616"),
                             PermissionDefinitionId = new Guid("d279f562-d082-5484-a4b0-4ec38c2dd714")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("6b932e04-0d6b-5983-a2d5-e6f88ceec3c6"),
-                            PermissionDefinitionId = new Guid("2232773c-a617-5abe-a6b7-829a2e3c6dc3")
                         },
                         new
                         {
@@ -1013,31 +972,16 @@ namespace EProcurement.Infrastructure.Migrations
                         new
                         {
                             RoleDefinitionId = new Guid("6b932e04-0d6b-5983-a2d5-e6f88ceec3c6"),
-                            PermissionDefinitionId = new Guid("1c4241f1-8213-52b5-b368-26657b966721")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("6b932e04-0d6b-5983-a2d5-e6f88ceec3c6"),
-                            PermissionDefinitionId = new Guid("d279f562-d082-5484-a4b0-4ec38c2dd714")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("5327f395-10eb-562e-89fb-ddfb1d0361f9"),
-                            PermissionDefinitionId = new Guid("c33c331e-f97e-58ad-b453-b9fa16e6d312")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("5327f395-10eb-562e-89fb-ddfb1d0361f9"),
                             PermissionDefinitionId = new Guid("57be0929-baea-5e34-a00d-c7c72686717a")
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("5327f395-10eb-562e-89fb-ddfb1d0361f9"),
+                            RoleDefinitionId = new Guid("6b932e04-0d6b-5983-a2d5-e6f88ceec3c6"),
                             PermissionDefinitionId = new Guid("c2b8e7b6-1153-50d4-8015-167b87242060")
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("5327f395-10eb-562e-89fb-ddfb1d0361f9"),
+                            RoleDefinitionId = new Guid("6b932e04-0d6b-5983-a2d5-e6f88ceec3c6"),
                             PermissionDefinitionId = new Guid("7bfa8a2b-e0ce-5f48-b85f-40e15cfd5339")
                         },
                         new
@@ -1047,107 +991,62 @@ namespace EProcurement.Infrastructure.Migrations
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("a32eada2-376c-54b0-b03f-3e39a3c6e043"),
-                            PermissionDefinitionId = new Guid("2c6a424b-cfec-5997-9341-6c050a0b6a71")
+                            RoleDefinitionId = new Guid("c4381a7f-9595-5a4e-8197-7b1c29f6e22b"),
+                            PermissionDefinitionId = new Guid("5e3663e3-ff0f-5c46-b5a2-cbad4bc9b7d0")
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("ab0f7914-28a5-5d94-99e9-dff006d94db4"),
+                            RoleDefinitionId = new Guid("c4381a7f-9595-5a4e-8197-7b1c29f6e22b"),
+                            PermissionDefinitionId = new Guid("50d5b7c9-d2f9-574b-8876-49f409ed084f")
+                        },
+                        new
+                        {
+                            RoleDefinitionId = new Guid("c4381a7f-9595-5a4e-8197-7b1c29f6e22b"),
+                            PermissionDefinitionId = new Guid("ced02b21-119a-5730-ba45-7c0650363ea2")
+                        },
+                        new
+                        {
+                            RoleDefinitionId = new Guid("a32eada2-376c-54b0-b03f-3e39a3c6e043"),
+                            PermissionDefinitionId = new Guid("5e3663e3-ff0f-5c46-b5a2-cbad4bc9b7d0")
+                        },
+                        new
+                        {
+                            RoleDefinitionId = new Guid("a32eada2-376c-54b0-b03f-3e39a3c6e043"),
+                            PermissionDefinitionId = new Guid("fff7f148-9c1b-5520-a859-528f35e65041")
+                        },
+                        new
+                        {
+                            RoleDefinitionId = new Guid("a32eada2-376c-54b0-b03f-3e39a3c6e043"),
+                            PermissionDefinitionId = new Guid("ced02b21-119a-5730-ba45-7c0650363ea2")
+                        },
+                        new
+                        {
+                            RoleDefinitionId = new Guid("f7d57c49-fb58-5a8c-8463-818b5ff5b692"),
                             PermissionDefinitionId = new Guid("25a0074a-7e2f-59ef-8152-87e5cb93c1e2")
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("11e808ab-4341-57bc-86eb-feda7df7ff4e"),
+                            RoleDefinitionId = new Guid("f7d57c49-fb58-5a8c-8463-818b5ff5b692"),
                             PermissionDefinitionId = new Guid("5f60759c-478d-5018-9d08-c12abe9ea4fa")
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("cc2eec2a-bfc0-5126-a7da-13745aa19970"),
-                            PermissionDefinitionId = new Guid("5e3663e3-ff0f-5c46-b5a2-cbad4bc9b7d0")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("cc2eec2a-bfc0-5126-a7da-13745aa19970"),
-                            PermissionDefinitionId = new Guid("50d5b7c9-d2f9-574b-8876-49f409ed084f")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("cc2eec2a-bfc0-5126-a7da-13745aa19970"),
-                            PermissionDefinitionId = new Guid("fff7f148-9c1b-5520-a859-528f35e65041")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("cc2eec2a-bfc0-5126-a7da-13745aa19970"),
-                            PermissionDefinitionId = new Guid("ced02b21-119a-5730-ba45-7c0650363ea2")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("fbd0a2f9-4b02-5fb4-8fa3-3f2d828dd2eb"),
-                            PermissionDefinitionId = new Guid("5e3663e3-ff0f-5c46-b5a2-cbad4bc9b7d0")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("fbd0a2f9-4b02-5fb4-8fa3-3f2d828dd2eb"),
-                            PermissionDefinitionId = new Guid("50d5b7c9-d2f9-574b-8876-49f409ed084f")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("fbd0a2f9-4b02-5fb4-8fa3-3f2d828dd2eb"),
-                            PermissionDefinitionId = new Guid("fff7f148-9c1b-5520-a859-528f35e65041")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("fbd0a2f9-4b02-5fb4-8fa3-3f2d828dd2eb"),
-                            PermissionDefinitionId = new Guid("ced02b21-119a-5730-ba45-7c0650363ea2")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("f5545cf5-d534-555d-9913-0e70330903bf"),
-                            PermissionDefinitionId = new Guid("6f117933-69c2-5304-a86d-ed82e5ade3c1")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("f5545cf5-d534-555d-9913-0e70330903bf"),
-                            PermissionDefinitionId = new Guid("2e4e8db8-5c11-5071-9959-27237959c596")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("f5545cf5-d534-555d-9913-0e70330903bf"),
+                            RoleDefinitionId = new Guid("1bbf8ba3-3953-5de6-9d9d-a9d47858f0bc"),
                             PermissionDefinitionId = new Guid("3bd66cd6-d7b2-529a-97d6-41ab6ade6c56")
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("f5545cf5-d534-555d-9913-0e70330903bf"),
+                            RoleDefinitionId = new Guid("1bbf8ba3-3953-5de6-9d9d-a9d47858f0bc"),
                             PermissionDefinitionId = new Guid("831522ca-0106-5141-82fa-f550ddc151af")
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("f5545cf5-d534-555d-9913-0e70330903bf"),
+                            RoleDefinitionId = new Guid("1bbf8ba3-3953-5de6-9d9d-a9d47858f0bc"),
                             PermissionDefinitionId = new Guid("7c92b10b-b028-5ba4-9254-10648974a5b1")
                         },
                         new
                         {
-                            RoleDefinitionId = new Guid("f5545cf5-d534-555d-9913-0e70330903bf"),
-                            PermissionDefinitionId = new Guid("ce8c9c12-f8e6-50bf-b533-b563e6d7067f")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("64c60ede-214f-5998-bec5-d673d4ee1bc1"),
-                            PermissionDefinitionId = new Guid("3bd66cd6-d7b2-529a-97d6-41ab6ade6c56")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("64c60ede-214f-5998-bec5-d673d4ee1bc1"),
-                            PermissionDefinitionId = new Guid("831522ca-0106-5141-82fa-f550ddc151af")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("64c60ede-214f-5998-bec5-d673d4ee1bc1"),
-                            PermissionDefinitionId = new Guid("7c92b10b-b028-5ba4-9254-10648974a5b1")
-                        },
-                        new
-                        {
-                            RoleDefinitionId = new Guid("64c60ede-214f-5998-bec5-d673d4ee1bc1"),
+                            RoleDefinitionId = new Guid("1bbf8ba3-3953-5de6-9d9d-a9d47858f0bc"),
                             PermissionDefinitionId = new Guid("ce8c9c12-f8e6-50bf-b533-b563e6d7067f")
                         });
                 });

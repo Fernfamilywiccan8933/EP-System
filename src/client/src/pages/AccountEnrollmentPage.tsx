@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createSupplierOrganization, getEnrollmentOptions, inviteAccount, type EnrollmentKind } from '../api/enrollmentApi'
+import { createSupplierOrganization, getEnrollmentOptions, invitationSignupLink, inviteAccount, setSupplierUserManagement, type EnrollmentKind } from '../api/enrollmentApi'
 import { ApiError } from '../api/httpClient'
-import { ENTITY_MEMBERSHIP_ROLES, SUPPLIER_MEMBERSHIP_ROLES } from '../api/permissions'
+import { ENTITY_MEMBERSHIP_ROLES, SUPPLIER_REPRESENTATIVE } from '../api/permissions'
 import { useApiRequest } from '../api/useApiRequest'
 import { LoadingPanel } from '../components/LoadingPanel'
 
@@ -18,21 +18,23 @@ export function AccountEnrollmentPage() {
   const [notice, setNotice] = useState('')
   const options = state.status === 'loaded' ? state.data : null
   const organizations = kind === 'entity' ? options?.entities : options?.suppliers
-  const roles = kind === 'entity' ? ENTITY_MEMBERSHIP_ROLES : SUPPLIER_MEMBERSHIP_ROLES
 
   async function invite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy) return
-    const email = String(new FormData(event.currentTarget).get('email')).trim()
+    const fields = new FormData(event.currentTarget)
+    const email = String(fields.get('email')).trim()
     setBusy(true)
     setError('')
     setLink('')
     setNotice('')
     try {
-      const result = await inviteAccount({ email, kind, organizationId: organization, role })
-      const url = new URL('/signup', window.location.origin)
-      url.hash = new URLSearchParams({ invite: result.token }).toString()
-      setLink(url.toString())
+      const result = await inviteAccount({
+        email, kind, organizationId: organization,
+        role: kind === 'supplier' ? SUPPLIER_REPRESENTATIVE : role || undefined,
+        canManageSupplierUsers: kind === 'supplier' && fields.has('manageSupplierUsers'),
+      })
+      setLink(invitationSignupLink(result.token))
     } catch (failure) {
       setError(failure instanceof ApiError && failure.message ? failure.message : t('enrollment.failed'))
     } finally {
@@ -60,6 +62,23 @@ export function AccountEnrollmentPage() {
       form.reset()
     } catch (failure) {
       setError(failure instanceof ApiError && failure.message ? failure.message : t('enrollment.failed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function updateSupplierDelegation(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    const fields = new FormData(event.currentTarget)
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await setSupplierUserManagement(String(fields.get('supplier')), String(fields.get('email')).trim(), fields.get('enabled') === 'yes')
+      setNotice(t('enrollment.supplierDelegationSaved'))
+    } catch (failure) {
+      setError(failure instanceof ApiError && failure.status !== 404 ? failure.message : t('enrollment.supplierDelegationFailed'))
     } finally {
       setBusy(false)
     }
@@ -98,18 +117,24 @@ export function AccountEnrollmentPage() {
                 required onChange={event => setOrganization(event.currentTarget.value)}>
                 <option value="">{t('enrollment.select')}</option>
                 {organizations?.map(item => (
-                  <option key={item.id} value={item.id}>{item.code} — {i18n.dir() === 'rtl' ? item.nameAr || item.nameEn : item.nameEn}</option>
+                  <option key={item.id} value={item.id}>{item.code} â€” {i18n.dir() === 'rtl' ? item.nameAr || item.nameEn : item.nameEn}</option>
                 ))}
               </select>
             </div>
-            <div className="form-field">
+            {kind === 'entity' ? <div className="form-field">
               <label htmlFor="invite-role">{t('enrollment.role')}</label>
               <select className="form-field__input" id="invite-role" value={role}
-                required onChange={event => setRole(event.currentTarget.value)}>
-                <option value="">{t('enrollment.select')}</option>
-                {roles.map(value => <option key={value} value={value}>{t(`roles.${value}`)}</option>)}
+                onChange={event => setRole(event.currentTarget.value)}>
+                <option value="">{t('enrollment.noEntityRole')}</option>
+                {ENTITY_MEMBERSHIP_ROLES.map(value => <option key={value} value={value}>{t(`roles.${value}`)}</option>)}
               </select>
-            </div>
+            </div> : <div className="form-field">
+              <span>{t(`roles.${SUPPLIER_REPRESENTATIVE}`)}</span>
+              <label className="role-picker__option">
+                <input type="checkbox" name="manageSupplierUsers" />
+                {t('enrollment.manageSupplierUsers')}
+              </label>
+            </div>}
             <div className="form-field">
               <label htmlFor="invite-email">{t('auth.email')}</label>
               <input className="form-field__input" id="invite-email" name="email" type="email" dir="ltr" required maxLength={254} />
@@ -130,6 +155,33 @@ export function AccountEnrollmentPage() {
             }}>{t('enrollment.copy')}</button>
           </div>}
         </form>
+        {kind === 'supplier' && <form className="form-card" onSubmit={updateSupplierDelegation}>
+          <h2>{t('enrollment.supplierDelegation')}</h2>
+          <fieldset className="enrollment-fields" disabled={busy}>
+            <div className="form-field">
+              <label htmlFor="delegation-supplier">{t('enrollment.organization')}</label>
+              <select id="delegation-supplier" className="form-field__input" name="supplier" required>
+                <option value="">{t('enrollment.select')}</option>
+                {options.suppliers.map(item => (
+                  <option key={item.id} value={item.id}>{item.code} — {i18n.dir() === 'rtl' ? item.nameAr || item.nameEn : item.nameEn}</option>
+                ))}
+              </select>
+            </div>
+            <div className="form-field">
+              <label htmlFor="delegation-email">{t('auth.email')}</label>
+              <input id="delegation-email" className="form-field__input" name="email" dir="ltr" type="email" maxLength={254} required />
+            </div>
+            <div className="form-field">
+              <label htmlFor="delegation-permission">{t('enrollment.manageSupplierUsers')}</label>
+              <select id="delegation-permission" className="form-field__input" name="enabled" required defaultValue="">
+                <option value="">{t('enrollment.select')}</option>
+                <option value="yes">{t('enrollment.grantPermission')}</option>
+                <option value="no">{t('enrollment.revokePermission')}</option>
+              </select>
+            </div>
+          </fieldset>
+          <button className="btn btn--primary" disabled={busy}>{t('enrollment.savePermission')}</button>
+        </form>}
         {kind === 'supplier' && <form className="form-card" onSubmit={addSupplier}>
           <h2>{t('enrollment.addSupplier')}</h2>
           <fieldset className="enrollment-fields" disabled={busy}>

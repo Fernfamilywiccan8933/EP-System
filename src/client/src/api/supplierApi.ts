@@ -27,3 +27,13 @@ export function createSupplierMembership(
     },
   )
 }
+
+export function inviteSupplierRepresentative(supplierId: string, email: string) {
+  return apiFetch<{ token: string }>(`/api/supplier/organizations/${supplierId}/invitations`, {
+    method: 'POST', body: JSON.stringify({ email }),
+  })
+}
+
+export function revokeSupplierMembership(supplierId: string, membershipId: string) {
+  return apiFetch<void>(`/api/supplier/organizations/${supplierId}/memberships/${membershipId}`, { method: 'DELETE' })
+}
